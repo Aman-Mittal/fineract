@@ -23,7 +23,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +41,7 @@ import org.apache.fineract.integrationtests.client.feign.helpers.FeignJournalEnt
 import org.apache.fineract.integrationtests.client.feign.modules.ClientRequestBuilders;
 import org.apache.fineract.integrationtests.common.BusinessDateHelper;
 import org.apache.fineract.integrationtests.common.FineractFeignClientHelper;
+import org.apache.fineract.integrationtests.common.Utils;
 import org.apache.fineract.integrationtests.common.accounting.Account;
 import org.apache.fineract.integrationtests.common.workingcapitalloan.WorkingCapitalLoanApplicationTestBuilder;
 import org.apache.fineract.integrationtests.common.workingcapitalloan.WorkingCapitalLoanDisbursementTestBuilder;
@@ -139,7 +139,7 @@ public class WorkingCapitalLoanRepaymentAccountingTest {
     @Test
     public void testRepaymentCreatesJournalEntriesPrincipalOnly() {
         final Long productId = createAccrualWithDeferredRevenueAmortizationProduct();
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         AtomicLong loanId = new AtomicLong(0L);
         BusinessDateHelper.runAt(currentDate.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")), () -> {
             loanId.set(createApprovedAndDisbursedLoan(productId, BigDecimal.valueOf(5000), currentDate));
@@ -168,7 +168,7 @@ public class WorkingCapitalLoanRepaymentAccountingTest {
     @Test
     public void testRepaymentWithOverpaymentCreatesJournalEntries() {
         final Long productId = createAccrualWithDeferredRevenueAmortizationProduct();
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         AtomicLong loanId = new AtomicLong(0L);
         BusinessDateHelper.runAt(currentDate.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")), () -> {
             loanId.set(createApprovedAndDisbursedLoan(productId, BigDecimal.valueOf(5000), currentDate));
@@ -198,7 +198,7 @@ public class WorkingCapitalLoanRepaymentAccountingTest {
     @Test
     public void testFullRepaymentCreatesJournalEntries() {
         final Long productId = createAccrualWithDeferredRevenueAmortizationProduct();
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         AtomicLong loanId = new AtomicLong(0L);
         BusinessDateHelper.runAt(currentDate.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")), () -> {
             loanId.set(createApprovedAndDisbursedLoan(productId, BigDecimal.valueOf(5000), currentDate));
@@ -225,7 +225,7 @@ public class WorkingCapitalLoanRepaymentAccountingTest {
     @Test
     public void testRepaymentOnAlreadyClosedLoanPostsOnlyOverpaymentCredit() {
         final Long productId = createAccrualWithDeferredRevenueAmortizationProduct();
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         AtomicLong loanId = new AtomicLong(0L);
         BusinessDateHelper.runAt(currentDate.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")), () -> {
             loanId.set(createApprovedAndDisbursedLoan(productId, BigDecimal.valueOf(5000), currentDate));
@@ -266,7 +266,7 @@ public class WorkingCapitalLoanRepaymentAccountingTest {
     @Test
     public void testRepaymentOnAlreadyOverpaidLoanPostsOnlyOverpaymentCredit() {
         final Long productId = createAccrualWithDeferredRevenueAmortizationProduct();
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         AtomicLong loanId = new AtomicLong(0L);
         BusinessDateHelper.runAt(currentDate.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")), () -> {
             loanId.set(createApprovedAndDisbursedLoan(productId, BigDecimal.valueOf(5000), currentDate));
@@ -307,11 +307,11 @@ public class WorkingCapitalLoanRepaymentAccountingTest {
     @Test
     public void testRepaymentWithNoAccountingCreatesNoJournalEntries() {
         // Create product with NONE accounting rule
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         AtomicLong loanId = new AtomicLong(0L);
         BusinessDateHelper.runAt(currentDate.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")), () -> {
             final String uniqueName = "WCL NoAcct " + UUID.randomUUID().toString().substring(0, 8);
-            final String uniqueShortName = UUID.randomUUID().toString().replace("-", "").substring(0, 4);
+            final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 8);
             final Long productId = productHelper
                     .createWorkingCapitalLoanProduct(
                             new WorkingCapitalLoanProductTestBuilder().withName(uniqueName).withShortName(uniqueShortName).build())
@@ -339,7 +339,7 @@ public class WorkingCapitalLoanRepaymentAccountingTest {
 
     private Long createAccrualWithDeferredRevenueAmortizationProduct() {
         final String uniqueName = "WCL Acct " + UUID.randomUUID().toString().substring(0, 8);
-        final String uniqueShortName = UUID.randomUUID().toString().replace("-", "").substring(0, 4);
+        final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 8);
         final Long productId = productHelper.createWorkingCapitalLoanProduct(new WorkingCapitalLoanProductTestBuilder().withName(uniqueName)
                 .withShortName(uniqueShortName).withAccountingRule(AccountingRuleEnum.ACC_DEF_REV_AM)
                 .withFundSourceAccountId(fundSourceAccount.getAccountID().longValue())

@@ -173,9 +173,9 @@ public class LoanProductsRequestFactory {
                 .numberOfRepayments(1)//
                 .maxNumberOfRepayments(30)//
                 .isLinkedToFloatingInterestRates(false)//
-                .minInterestRatePerPeriod((double) 0)//
-                .interestRatePerPeriod((double) 0)//
-                .maxInterestRatePerPeriod((double) 0)//
+                .minInterestRatePerPeriod(0.0)//
+                .interestRatePerPeriod(0.0)//
+                .maxInterestRatePerPeriod(0.0)//
                 .interestRateFrequencyType(INTEREST_RATE_FREQUENCY_TYPE_MONTH)//
                 .repaymentEvery(30)//
                 .repaymentFrequencyType(REPAYMENT_FREQUENCY_TYPE_DAYS)//
@@ -283,9 +283,9 @@ public class LoanProductsRequestFactory {
                 .numberOfRepayments(1)//
                 .maxNumberOfRepayments(30)//
                 .isLinkedToFloatingInterestRates(false)//
-                .minInterestRatePerPeriod((double) 0)//
-                .interestRatePerPeriod((double) 12)//
-                .maxInterestRatePerPeriod((double) 30)//
+                .minInterestRatePerPeriod(0.0)//
+                .interestRatePerPeriod(12.0)//
+                .maxInterestRatePerPeriod(30.0)//
                 .interestRateFrequencyType(INTEREST_RATE_FREQUENCY_TYPE_YEAR)//
                 .repaymentEvery(30)//
                 .repaymentFrequencyType(REPAYMENT_FREQUENCY_TYPE_DAYS)//
@@ -391,9 +391,9 @@ public class LoanProductsRequestFactory {
                 .numberOfRepayments(1)//
                 .maxNumberOfRepayments(30)//
                 .isLinkedToFloatingInterestRates(false)//
-                .minInterestRatePerPeriod((double) 0)//
-                .interestRatePerPeriod((double) 12)//
-                .maxInterestRatePerPeriod((double) 30)//
+                .minInterestRatePerPeriod(0.0)//
+                .interestRatePerPeriod(12.0)//
+                .maxInterestRatePerPeriod(30.0)//
                 .interestRateFrequencyType(INTEREST_RATE_FREQUENCY_TYPE_YEAR)//
                 .repaymentEvery(30)//
                 .repaymentFrequencyType(REPAYMENT_FREQUENCY_TYPE_DAYS)//
@@ -498,9 +498,9 @@ public class LoanProductsRequestFactory {
                 .numberOfRepayments(1)//
                 .maxNumberOfRepayments(30)//
                 .isLinkedToFloatingInterestRates(false)//
-                .minInterestRatePerPeriod((double) 0)//
-                .interestRatePerPeriod((double) 12)//
-                .maxInterestRatePerPeriod((double) 30)//
+                .minInterestRatePerPeriod(0.0)//
+                .interestRatePerPeriod(12.0)//
+                .maxInterestRatePerPeriod(30.0)//
                 .interestRateFrequencyType(INTEREST_RATE_FREQUENCY_TYPE_YEAR)//
                 .repaymentEvery(1)//
                 .repaymentFrequencyType(REPAYMENT_FREQUENCY_TYPE_MONTHS)//
@@ -611,9 +611,9 @@ public class LoanProductsRequestFactory {
                 .numberOfRepayments(1)//
                 .maxNumberOfRepayments(30)//
                 .isLinkedToFloatingInterestRates(false)//
-                .minInterestRatePerPeriod((double) 0)//
-                .interestRatePerPeriod((double) 12)//
-                .maxInterestRatePerPeriod((double) 30)//
+                .minInterestRatePerPeriod(0.0)//
+                .interestRatePerPeriod(12.0)//
+                .maxInterestRatePerPeriod(30.0)//
                 .interestRateFrequencyType(INTEREST_RATE_FREQUENCY_TYPE_YEAR)//
                 .repaymentEvery(30)//
                 .repaymentFrequencyType(REPAYMENT_FREQUENCY_TYPE_DAYS)//
@@ -746,22 +746,22 @@ public class LoanProductsRequestFactory {
                 .loanScheduleProcessingType("HORIZONTAL")//
                 .loanScheduleType("PROGRESSIVE")//
                 .locale(LOCALE_EN)//
-                .maxInterestRatePerPeriod((double) 50)//
+                .maxInterestRatePerPeriod(50.0)//
                 .maxNumberOfRepayments(48)//
-                .maxPrincipal((double) 10000)//
+                .maxPrincipal(10000.0)//
                 .maxTrancheCount(10)//
-                .minInterestRatePerPeriod((double) 0)//
+                .minInterestRatePerPeriod(0.0)//
                 .minNumberOfRepayments(1)//
-                .minPrincipal((double) 1)//
+                .minPrincipal(1.0)//
                 .multiDisburseLoan(true)//
                 .numberOfRepaymentVariationsForBorrowerCycle(new ArrayList<>())//
                 .numberOfRepayments(3)//
-                .outstandingLoanBalance((double) 10000)//
+                .outstandingLoanBalance(10000.0)//
                 .overAppliedCalculationType("flat")//
                 .overAppliedNumber(10000)//
                 .overDueDaysForRepaymentEvent(2)//
                 .preClosureInterestCalculationStrategy(1)//
-                .principal((double) 40)//
+                .principal(40.0)//
                 .principalThresholdForLastInstallment(50)//
                 .principalVariationsForBorrowerCycle(new ArrayList<>())//
                 .recalculationRestFrequencyInterval(1)//
@@ -840,9 +840,9 @@ public class LoanProductsRequestFactory {
                 .numberOfRepayments(3)//
                 .maxNumberOfRepayments(30)//
                 .isLinkedToFloatingInterestRates(false)//
-                .minInterestRatePerPeriod((double) 0)//
-                .interestRatePerPeriod((double) 0)//
-                .maxInterestRatePerPeriod((double) 0)//
+                .minInterestRatePerPeriod(0.0)//
+                .interestRatePerPeriod(0.0)//
+                .maxInterestRatePerPeriod(0.0)//
                 .interestRateFrequencyType(INTEREST_RATE_FREQUENCY_TYPE_MONTH)//
                 .repaymentEvery(15)//
                 .repaymentFrequencyType(REPAYMENT_FREQUENCY_TYPE_DAYS)//
@@ -953,9 +953,9 @@ public class LoanProductsRequestFactory {
                 .numberOfRepayments(3)//
                 .maxNumberOfRepayments(30)//
                 .isLinkedToFloatingInterestRates(false)//
-                .minInterestRatePerPeriod((double) 0)//
-                .interestRatePerPeriod((double) 12)//
-                .maxInterestRatePerPeriod((double) 30)//
+                .minInterestRatePerPeriod(0.0)//
+                .interestRatePerPeriod(12.0)//
+                .maxInterestRatePerPeriod(30.0)//
                 .interestRateFrequencyType(INTEREST_RATE_FREQUENCY_TYPE_YEAR)//
                 .repaymentEvery(15)//
                 .repaymentFrequencyType(REPAYMENT_FREQUENCY_TYPE_DAYS)//
@@ -1063,9 +1063,9 @@ public class LoanProductsRequestFactory {
                 .numberOfRepayments(4)//
                 .maxNumberOfRepayments(100)//
                 .isLinkedToFloatingInterestRates(false)//
-                .minInterestRatePerPeriod((double) 0)//
-                .interestRatePerPeriod((double) 12)//
-                .maxInterestRatePerPeriod((double) 90)//
+                .minInterestRatePerPeriod(0.0)//
+                .interestRatePerPeriod(12.0)//
+                .maxInterestRatePerPeriod(90.0)//
                 .interestRateFrequencyType(INTEREST_RATE_FREQUENCY_TYPE_YEAR)//
                 .repaymentEvery(15)//
                 .repaymentStartDateType(1)//
@@ -1189,9 +1189,9 @@ public class LoanProductsRequestFactory {
                 .numberOfRepayments(4)//
                 .maxNumberOfRepayments(30)//
                 .isLinkedToFloatingInterestRates(false)//
-                .minInterestRatePerPeriod((double) 0)//
-                .interestRatePerPeriod((double) 12)//
-                .maxInterestRatePerPeriod((double) 60)//
+                .minInterestRatePerPeriod(0.0)//
+                .interestRatePerPeriod(12.0)//
+                .maxInterestRatePerPeriod(60.0)//
                 .interestRateFrequencyType(INTEREST_RATE_FREQUENCY_TYPE_YEAR)//
                 .repaymentEvery(15)//
                 .repaymentStartDateType(1)//
@@ -1312,9 +1312,9 @@ public class LoanProductsRequestFactory {
                 .numberOfRepayments(3)//
                 .maxNumberOfRepayments(30)//
                 .isLinkedToFloatingInterestRates(false)//
-                .minInterestRatePerPeriod((double) 0)//
-                .interestRatePerPeriod((double) 0)//
-                .maxInterestRatePerPeriod((double) 0)//
+                .minInterestRatePerPeriod(0.0)//
+                .interestRatePerPeriod(0.0)//
+                .maxInterestRatePerPeriod(0.0)//
                 .interestRateFrequencyType(INTEREST_RATE_FREQUENCY_TYPE_MONTH)//
                 .repaymentEvery(15)//
                 .repaymentFrequencyType(REPAYMENT_FREQUENCY_TYPE_DAYS)//
@@ -1441,9 +1441,9 @@ public class LoanProductsRequestFactory {
                 .numberOfRepayments(4)//
                 .maxNumberOfRepayments(30)//
                 .isLinkedToFloatingInterestRates(false)//
-                .minInterestRatePerPeriod((double) 0)//
-                .interestRatePerPeriod((double) 12)//
-                .maxInterestRatePerPeriod((double) 60)//
+                .minInterestRatePerPeriod(0.0)//
+                .interestRatePerPeriod(12.0)//
+                .maxInterestRatePerPeriod(60.0)//
                 .interestRateFrequencyType(INTEREST_RATE_FREQUENCY_TYPE_YEAR)//
                 .repaymentEvery(15)//
                 .repaymentStartDateType(1)//
@@ -1551,9 +1551,9 @@ public class LoanProductsRequestFactory {
                 .numberOfRepayments(3)//
                 .maxNumberOfRepayments(30)//
                 .isLinkedToFloatingInterestRates(false)//
-                .minInterestRatePerPeriod((double) 0)//
-                .interestRatePerPeriod((double) 0)//
-                .maxInterestRatePerPeriod((double) 0)//
+                .minInterestRatePerPeriod(0.0)//
+                .interestRatePerPeriod(0.0)//
+                .maxInterestRatePerPeriod(0.0)//
                 .interestRateFrequencyType(INTEREST_RATE_FREQUENCY_TYPE_MONTH)//
                 .repaymentEvery(15)//
                 .repaymentFrequencyType(REPAYMENT_FREQUENCY_TYPE_DAYS)//
@@ -1699,9 +1699,9 @@ public class LoanProductsRequestFactory {
                 .numberOfRepayments(4)//
                 .maxNumberOfRepayments(30)//
                 .isLinkedToFloatingInterestRates(false)//
-                .minInterestRatePerPeriod((double) 0)//
-                .interestRatePerPeriod((double) 12)//
-                .maxInterestRatePerPeriod((double) 90)//
+                .minInterestRatePerPeriod(0.0)//
+                .interestRatePerPeriod(12.0)//
+                .maxInterestRatePerPeriod(90.0)//
                 .interestRateFrequencyType(INTEREST_RATE_FREQUENCY_TYPE_YEAR)//
                 .repaymentEvery(15)//
                 .repaymentStartDateType(1)//
@@ -1830,8 +1830,8 @@ public class LoanProductsRequestFactory {
                 .repaymentEvery(1)//
                 .repaymentFrequencyType(REPAYMENT_FREQUENCY_TYPE_MONTHS)//
                 .interestRatePerPeriod(9.99)//
-                .minInterestRatePerPeriod((double) 0)//
-                .maxInterestRatePerPeriod((double) 50)//
+                .minInterestRatePerPeriod(0.0)//
+                .maxInterestRatePerPeriod(50.0)//
                 .interestRateFrequencyType(INTEREST_RATE_FREQUENCY_TYPE_YEAR)//
                 .isLinkedToFloatingInterestRates(false)//
                 .allowVariableInstallments(false)//
@@ -2024,6 +2024,23 @@ public class LoanProductsRequestFactory {
      */
     public PostLoanProductsRequest defaultLoanProductsRequestLP2EmiAdvancedPaymentAllocation() {
         return defaultLoanProductsRequestLP2Emi()//
+                .paymentAllocation(createDefaultPaymentAllocation());
+    }
+
+    /**
+     * LP2 EMI 360/30 with daily interest recalculation till pre-close and the default advanced payment allocation, the
+     * same settings as LP2_ADV_PYMNT_INTEREST_DAILY_EMI_360_30_INTEREST_RECALCULATION_DAILY_TILL_PRECLOSE
+     */
+    public PostLoanProductsRequest defaultLoanProductsRequestLP2InterestRecalculationDailyTillPreClose() {
+        return defaultLoanProductsRequestLP2Emi()//
+                .daysInYearType(DaysInYearType.DAYS360.value)//
+                .daysInMonthType(DaysInMonthType.DAYS30.value)//
+                .isInterestRecalculationEnabled(true)//
+                .preClosureInterestCalculationStrategy(1)//
+                .rescheduleStrategyMethod(4)//
+                .interestRecalculationCompoundingMethod(0)//
+                .recalculationRestFrequencyType(2)//
+                .recalculationRestFrequencyInterval(1)//
                 .paymentAllocation(createDefaultPaymentAllocation());
     }
 

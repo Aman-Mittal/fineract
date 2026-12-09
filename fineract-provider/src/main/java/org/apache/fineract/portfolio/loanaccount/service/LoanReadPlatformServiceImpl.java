@@ -20,8 +20,6 @@ package org.apache.fineract.portfolio.loanaccount.service;
 
 import static java.lang.Boolean.TRUE;
 
-import jakarta.persistence.criteria.Join;
-import jakarta.persistence.criteria.Predicate;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -35,14 +33,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
-import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
 import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.PaginationHelper;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
@@ -58,6 +54,7 @@ import org.apache.fineract.portfolio.charge.domain.Charge;
 import org.apache.fineract.portfolio.charge.domain.ChargeTimeType;
 import org.apache.fineract.portfolio.client.data.ClientData;
 import org.apache.fineract.portfolio.client.service.ClientReadPlatformService;
+import org.apache.fineract.portfolio.delinquency.data.DelinquencyRangeData;
 import org.apache.fineract.portfolio.delinquency.service.DelinquencyReadPlatformService;
 import org.apache.fineract.portfolio.floatingrates.data.InterestRatePeriodData;
 import org.apache.fineract.portfolio.floatingrates.service.FloatingRatesReadService;
@@ -67,22 +64,17 @@ import org.apache.fineract.portfolio.group.service.GroupReadPlatformService;
 import org.apache.fineract.portfolio.loanaccount.data.DisbursementData;
 import org.apache.fineract.portfolio.loanaccount.data.LoanAccountData;
 import org.apache.fineract.portfolio.loanaccount.data.LoanApprovalData;
-import org.apache.fineract.portfolio.loanaccount.data.LoanChargePaidByData;
 import org.apache.fineract.portfolio.loanaccount.data.LoanRepaymentScheduleInstallmentData;
 import org.apache.fineract.portfolio.loanaccount.data.LoanTransactionData;
-import org.apache.fineract.portfolio.loanaccount.data.LoanTransactionRelationData;
 import org.apache.fineract.portfolio.loanaccount.data.PaidInAdvanceData;
 import org.apache.fineract.portfolio.loanaccount.data.RepaymentScheduleRelatedLoanData;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepaymentPeriodData;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
-import org.apache.fineract.portfolio.loanaccount.exception.LoanNotFoundException;
-import org.apache.fineract.portfolio.loanaccount.exception.LoanTransactionNotFoundException;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.data.LoanScheduleData;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.data.OverdueLoanScheduleData;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
@@ -124,6 +116,9 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
     private final LoanRepaymentScheduleService loanRepaymentScheduleService;
     private final LoanAccountDataReadService loanAccountDataReadService;
     private final LoanTemplateReadPlatformService loanTemplateReadPlatformService;
+    private final LoanIdentifierResolverService loanIdentifierResolverService;
+    private final LoanDisbursementDataReadService loanDisbursementDataReadService;
+    private final LoanTransactionDataReadService loanTransactionDataReadService;
 
     @Override
     public LoanAccountData retrieveOne(Long loanId) {
@@ -226,6 +221,11 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
     }
 
     @Override
+    public LoanTransactionData retrieveManualFeeRefundTemplate(final Long loanId, final Long targetTransactionId) {
+        return loanTemplateReadPlatformService.retrieveManualFeeRefundTemplate(loanId, targetTransactionId);
+    }
+
+    @Override
     public LoanTransactionData retrieveLoanReAgeTemplate(Long loanId) {
         return loanTemplateReadPlatformService.retrieveLoanReAgeTemplate(loanId);
     }
@@ -290,43 +290,7 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
 
     @Override
     public Collection<LoanTransactionData> retrieveLoanTransactions(final Long loanId) {
-        try {
-            this.context.authenticatedUser();
-
-            final LoanTransactionsMapper rm = createLoanTransactionsMapper();
-
-            // retrieve all loan transactions that are not invalid and have not
-            // been 'contra'ed by another transaction
-            // repayments at time of disbursement (e.g. charges)
-
-            /***
-             * TODO Vishwas: Remove references to "Contra" from the codebase
-             ***/
-            final String sql = "select " + rm.loanPaymentsSchema() + " where tr.loan_id = ? and tr.transaction_type_enum not in (0, 3) "
-                    + " and (tr.is_reversed=false or tr.manually_adjusted_or_reversed = true)  order by tr.transaction_date, tr.created_on_utc, tr.id ";
-            Collection<LoanTransactionData> loanTransactionData = this.jdbcTemplate.query(sql, rm, loanId); // NOSONAR
-            // TODO: would worth to rework in the future. It is not nice to fetch relations one by one... might worth to
-            // give a try to get rid of native queries
-            final List<Long> loanIds = loanTransactionData.stream().map(LoanTransactionData::getId).collect(Collectors.toList());
-            final List<LoanTransactionRelationData> loanTransactionRelationDatas = loanTransactionRelationReadService
-                    .fetchLoanTransactionRelationDataFrom(loanIds);
-            final List<LoanChargePaidByData> loanChargePaidByDatas = loanChargePaidByReadService
-                    .fetchLoanChargesPaidByDataTransactionId(loanIds);
-            for (LoanTransactionData loanTransaction : loanTransactionData) {
-                loanTransaction.setTransactionRelations(loanTransactionRelationDatas.stream().filter(
-                        loanTransactionRelationData -> loanTransactionRelationData.getFromLoanTransaction().equals(loanTransaction.getId()))
-                        .toList());
-                loanTransaction.setLoanChargePaidByList(loanChargePaidByDatas.stream()
-                        .filter(loanChargePaidByData -> loanChargePaidByData.getTransactionId().equals(loanTransaction.getId())).toList());
-            }
-            return loanTransactionData;
-        } catch (final EmptyResultDataAccessException e) {
-            return null;
-        }
-    }
-
-    protected LoanTransactionsMapper createLoanTransactionsMapper() {
-        return new LoanTransactionsMapper(sqlGenerator);
+        return loanTransactionDataReadService.retrieveLoanTransactions(loanId);
     }
 
     @Override
@@ -335,7 +299,7 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
         final AppUser currentUser = this.context.authenticatedUser();
         final String hierarchy = currentUser.getOffice().getHierarchy();
         final String hierarchySearchString = hierarchy + "%";
-        final LoanAccountDataMapper loanMapper = new LoanAccountDataMapper(sqlGenerator, delinquencyReadPlatformService);
+        final LoanAccountDataMapper loanMapper = new LoanAccountDataMapper(sqlGenerator, delinquencyReadPlatformService, false);
 
         final StringBuilder sqlBuilder = new StringBuilder(200);
         sqlBuilder.append("select " + sqlGenerator.calcFoundRows() + " ");
@@ -407,7 +371,21 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
         }
         final Object[] objectArray = extraCriterias.toArray();
         final Object[] finalObjectArray = Arrays.copyOf(objectArray, arrayPos);
-        return this.paginationHelper.fetchPage(this.jdbcTemplate, sqlBuilder.toString(), finalObjectArray, loanMapper);
+        final Page<LoanAccountData> page = this.paginationHelper.fetchPage(this.jdbcTemplate, sqlBuilder.toString(), finalObjectArray,
+                loanMapper);
+        enrichCurrentDelinquencyTags(page.getPageItems());
+        return page;
+    }
+
+    private void enrichCurrentDelinquencyTags(final List<LoanAccountData> loans) {
+        if (loans == null || loans.isEmpty()) {
+            return;
+        }
+        final List<Long> loanIds = loans.stream().map(LoanAccountData::getId).filter(Objects::nonNull).distinct().toList();
+        final Map<Long, DelinquencyRangeData> tags = this.delinquencyReadPlatformService.retrieveCurrentDelinquencyTags(loanIds);
+        for (final LoanAccountData loan : loans) {
+            loan.setDelinquencyRange(loan.getId() == null ? null : tags.get(loan.getId()));
+        }
     }
 
     @Override
@@ -497,47 +475,18 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
 
     @Override
     public LoanTransactionData retrieveLoanTransaction(final Long loanId, final Long transactionId) {
-        this.context.authenticatedUser();
-        try {
-            final LoanTransactionsMapper rm = createLoanTransactionsMapper();
-            final String sql = "select " + rm.loanPaymentsSchema() + " where l.id = ? and tr.id = ? ";
-            LoanTransactionData loanTransactionData = this.jdbcTemplate.queryForObject(sql, rm, loanId, transactionId); // NOSONAR
-            loanTransactionData.setTransactionRelations(
-                    loanTransactionRelationReadService.fetchLoanTransactionRelationDataFrom(loanTransactionData.getId()));
-            return loanTransactionData;
-        } catch (final EmptyResultDataAccessException e) {
-            throw new LoanTransactionNotFoundException(transactionId, e);
-        }
+        return loanTransactionDataReadService.retrieveLoanTransaction(loanId, transactionId);
     }
 
     @Override
     public org.springframework.data.domain.Page<LoanTransactionData> retrieveLoanTransactions(
             @jakarta.validation.constraints.NotNull Long loanId, Set<LoanTransactionType> excludedTransactionTypes, Pageable pageable) {
-        final org.springframework.data.domain.Page<LoanTransaction> transactionPage = loanTransactionRepository
-                .findAll((root, query, builder) -> {
-                    List<Predicate> predicates = new ArrayList<>();
-
-                    final Join<Object, Object> loanjoin = root.join("loan");
-                    predicates.add(builder.equal(loanjoin.get("id"), loanId));
-
-                    if (excludedTransactionTypes != null && !excludedTransactionTypes.isEmpty()) {
-                        final List<LoanTransactionType> excludedTransactionTypeValues = excludedTransactionTypes.stream().toList();
-                        predicates.add(builder.not(root.get("typeOf").in(excludedTransactionTypeValues)));
-                    }
-                    return builder.and(predicates.toArray(new Predicate[] {}));
-                }, pageable);
-
-        return transactionPage.map(loanTransactionMapper::mapLoanTransaction);
+        return loanTransactionDataReadService.retrieveLoanTransactions(loanId, excludedTransactionTypes, pageable);
     }
 
     @Override
     public Long getLoanIdByLoanExternalId(String externalId) {
-        ExternalId loanExternalId = ExternalIdFactory.produce(externalId);
-        Long loanId = loanRepositoryWrapper.findIdByExternalId(loanExternalId);
-        if (Objects.isNull(loanId)) {
-            throw new LoanNotFoundException(loanExternalId);
-        }
-        return loanId;
+        return loanIdentifierResolverService.getLoanIdByLoanExternalId(externalId);
     }
 
     @Override
@@ -640,23 +589,17 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
 
     @Override
     public Collection<DisbursementData> retrieveLoanDisbursementDetails(final Long loanId) {
-        return retrieveLoanDisbursementDetails(List.of(loanId)).getOrDefault(loanId, Collections.emptyList());
+        return loanDisbursementDataReadService.retrieveLoanDisbursementDetails(loanId);
     }
 
     @Override
     public Map<Long, List<DisbursementData>> retrieveLoanDisbursementDetails(final List<Long> loanIds) {
-        Object[] parameters = sqlGenerator.inParametersFor(loanIds);
-        final LoanDisbursementDetailMapper rm = new LoanDisbursementDetailMapper(sqlGenerator);
-        final String sql = "select " + rm.schema() + " where " + sqlGenerator.in("dd.loan_id", loanIds)
-                + " and dd.is_reversed=false group by dd.id, lc.amount_waived_derived order by dd.expected_disburse_date,dd.disbursedon_date,dd.id";
-        return this.jdbcTemplate.query(sql, rm, parameters).stream().collect(Collectors.groupingBy(DisbursementData::getLoanId)); // NOSONAR
+        return loanDisbursementDataReadService.retrieveLoanDisbursementDetails(loanIds);
     }
 
     @Override
     public DisbursementData retrieveLoanDisbursementDetail(Long loanId, Long disbursementId) {
-        final LoanDisbursementDetailMapper rm = new LoanDisbursementDetailMapper(sqlGenerator);
-        final String sql = "select " + rm.schema() + " where dd.loan_id=? and dd.id=? group by dd.id, lc.amount_waived_derived";
-        return this.jdbcTemplate.queryForObject(sql, rm, loanId, disbursementId); // NOSONAR
+        return loanDisbursementDataReadService.retrieveLoanDisbursementDetail(loanId, disbursementId);
     }
 
     @Override
@@ -854,22 +797,12 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
 
     @Override
     public Long retrieveLoanIdByAccountNumber(String loanAccountNumber) {
-        try {
-            return this.jdbcTemplate.queryForObject("select l.id from m_loan l where l.account_no = ?", Long.class, loanAccountNumber);
-
-        } catch (final EmptyResultDataAccessException e) {
-            return null;
-        }
+        return loanIdentifierResolverService.retrieveLoanIdByAccountNumber(loanAccountNumber);
     }
 
     @Override
     public String retrieveAccountNumberByAccountId(Long accountId) {
-        try {
-            final String sql = "select loan.account_no from m_loan loan where loan.id = ?";
-            return this.jdbcTemplate.queryForObject(sql, String.class, accountId);
-        } catch (final EmptyResultDataAccessException e) {
-            throw new LoanNotFoundException(accountId, e);
-        }
+        return loanIdentifierResolverService.retrieveAccountNumberByAccountId(accountId);
     }
 
     @Override
@@ -880,48 +813,32 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
 
     @Override
     public Long retrieveLoanTransactionIdByExternalId(ExternalId externalId) {
-        return loanTransactionRepository.findIdByExternalId(externalId);
+        return loanIdentifierResolverService.retrieveLoanTransactionIdByExternalId(externalId);
     }
 
     @Override
     public Long retrieveLoanIdByExternalId(ExternalId externalId) {
-        return loanRepositoryWrapper.findIdByExternalId(externalId);
+        return loanIdentifierResolverService.retrieveLoanIdByExternalId(externalId);
     }
 
     @Override
     public List<Long> retrieveLoanIdsByExternalIds(List<ExternalId> externalIds) {
-        return loanRepositoryWrapper.findIdByExternalIds(externalIds);
+        return loanIdentifierResolverService.retrieveLoanIdsByExternalIds(externalIds);
     }
 
     @Override
     public boolean existsByLoanId(Long loanId) {
-        return loanRepositoryWrapper.existsByLoanId(loanId);
+        return loanIdentifierResolverService.existsByLoanId(loanId);
     }
 
     @Override
     public Long getResolvedLoanId(final ExternalId loanExternalId) {
-        loanExternalId.throwExceptionIfEmpty();
-
-        final Long resolvedLoanId = retrieveLoanIdByExternalId(loanExternalId);
-
-        if (resolvedLoanId == null) {
-            throw new LoanNotFoundException(loanExternalId);
-        }
-
-        return resolvedLoanId;
+        return loanIdentifierResolverService.getResolvedLoanId(loanExternalId);
     }
 
     @Override
     public Long getResolvedLoanTransactionId(final Long transactionId, final ExternalId externalTransactionId) {
-        Long resolvedLoanTransactionId = transactionId;
-        if (resolvedLoanTransactionId == null) {
-            externalTransactionId.throwExceptionIfEmpty();
-            resolvedLoanTransactionId = retrieveLoanTransactionIdByExternalId(externalTransactionId);
-            if (resolvedLoanTransactionId == null) {
-                throw new LoanTransactionNotFoundException(externalTransactionId);
-            }
-        }
-        return resolvedLoanTransactionId;
+        return loanIdentifierResolverService.getResolvedLoanTransactionId(transactionId, externalTransactionId);
     }
 
 }

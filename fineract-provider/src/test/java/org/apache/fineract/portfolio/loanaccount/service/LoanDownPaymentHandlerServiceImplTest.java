@@ -50,7 +50,6 @@ import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanLifecycleStateMachine;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
-import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.LoanRepaymentScheduleTransactionProcessor;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanDownPaymentTransactionValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanRefundValidator;
@@ -94,9 +93,6 @@ public class LoanDownPaymentHandlerServiceImplTest {
 
     @Mock
     private LoanScheduleService loanScheduleService;
-
-    @Mock
-    private LoanRepaymentScheduleTransactionProcessor loanRepaymentScheduleTransactionProcessor;
 
     @Mock
     private LoanRefundService loanRefundService;
@@ -161,11 +157,8 @@ public class LoanDownPaymentHandlerServiceImplTest {
 
         final MonetaryCurrency loanCurrency = new MonetaryCurrency("USD", 2, 1);
 
-        final Money downPaymentMoney = Mockito.mock(Money.class);
         final Money overPaymentPortionMoney = Mockito.mock(Money.class);
-        final Money calculatedMoney = Money.of(loanCurrency, BigDecimal.valueOf(500));
 
-        when(downPaymentMoney.getCurrencyCode()).thenReturn(loanCurrency.getCode());
         when(overPaymentPortionMoney.getCurrencyCode()).thenReturn(loanCurrency.getCode());
 
         when(loanRepaymentRelatedDetail.getInstallmentAmountInMultiplesOf()).thenReturn(10);
@@ -184,7 +177,6 @@ public class LoanDownPaymentHandlerServiceImplTest {
 
         when(disbursement.getOverPaymentPortion(loanCurrency)).thenReturn(overPaymentPortionMoney);
 
-        when(downPaymentMoney.minus(overPaymentPortionMoney)).thenReturn(calculatedMoney);
         when(command.localDateValueOfParameterNamed(any())).thenReturn(LocalDate.of(2024, 11, 19));
         when(disbursement.getAmount()).thenReturn(BigDecimal.valueOf(1000));
         when(loanChargeService.calculateDownPaymentAmount(any(), any(), nullable(Integer.class), any()))
@@ -229,11 +221,8 @@ public class LoanDownPaymentHandlerServiceImplTest {
 
         final MonetaryCurrency loanCurrency = new MonetaryCurrency("USD", 2, 1);
 
-        final Money downPaymentMoney = Mockito.mock(Money.class);
         final Money overPaymentPortionMoney = Mockito.mock(Money.class);
-        final Money calculatedMoney = Money.of(loanCurrency, BigDecimal.valueOf(500));
 
-        when(downPaymentMoney.getCurrencyCode()).thenReturn(loanCurrency.getCode());
         when(overPaymentPortionMoney.getCurrencyCode()).thenReturn(loanCurrency.getCode());
 
         when(loanForProcessing.getLoanRepaymentScheduleDetail()).thenReturn(loanRepaymentRelatedDetail);
@@ -245,7 +234,6 @@ public class LoanDownPaymentHandlerServiceImplTest {
 
         when(disbursement.getOverPaymentPortion(loanCurrency)).thenReturn(overPaymentPortionMoney);
 
-        when(downPaymentMoney.minus(overPaymentPortionMoney)).thenReturn(calculatedMoney);
         when(command.localDateValueOfParameterNamed(any())).thenReturn(LocalDate.of(2024, 11, 19));
         when(disbursement.getAmount()).thenReturn(BigDecimal.valueOf(1000));
         when(loanChargeService.calculateDownPaymentAmount(any(), any(), nullable(Integer.class), any()))
@@ -273,5 +261,52 @@ public class LoanDownPaymentHandlerServiceImplTest {
                 .notifyPostBusinessEvent(Mockito.any(LoanTransactionDownPaymentPostBusinessEvent.class));
         verify(businessEventNotifierService, Mockito.never()).notifyPostBusinessEvent(Mockito.any(LoanBalanceChangedBusinessEvent.class));
         verify(loanTransactionRepository, Mockito.never()).saveAndFlush(any(LoanTransaction.class));
+    }
+
+    @Test
+    public void testLatestInterestWaiverKeepsOnlyTheRecognizedInterest() {
+        final Loan loan = loanProcessedOnTheLatestTransactionPath();
+        final LoanTransaction waiver = transactionOnTheLatestPath(loan, true);
+
+        underTest.handleRepaymentOrRecoveryOrWaiverTransaction(loan, waiver, null, Mockito.mock(ScheduleGeneratorDTO.class));
+
+        verify(loanTransactionProcessingService).processLatestTransaction(any(), Mockito.eq(waiver), any());
+        verify(waiver).adjustInterestComponent();
+    }
+
+    @Test
+    public void testLatestRepaymentInterestIsNotAdjusted() {
+        final Loan loan = loanProcessedOnTheLatestTransactionPath();
+        final LoanTransaction repayment = transactionOnTheLatestPath(loan, false);
+
+        underTest.handleRepaymentOrRecoveryOrWaiverTransaction(loan, repayment, null, Mockito.mock(ScheduleGeneratorDTO.class));
+
+        verify(loanTransactionProcessingService).processLatestTransaction(any(), Mockito.eq(repayment), any());
+        verify(repayment, Mockito.never()).adjustInterestComponent();
+    }
+
+    private Loan loanProcessedOnTheLatestTransactionPath() {
+        final Loan loan = Mockito.mock(Loan.class);
+        final LoanProduct loanProduct = Mockito.mock(LoanProduct.class);
+        final Money interestOutstanding = Mockito.mock(Money.class);
+        final MonetaryCurrency currency = new MonetaryCurrency("USD", 2, 1);
+        when(loan.getCurrency()).thenReturn(currency);
+        when(loan.loanCurrency()).thenReturn(currency);
+        when(loan.getLoanProduct()).thenReturn(loanProduct);
+        when(loan.getTotalInterestOutstandingOnLoan()).thenReturn(interestOutstanding);
+        when(loanTransactionService.isChronologicallyLatestRepaymentOrWaiver(any(), any())).thenReturn(true);
+        when(loanTransactionProcessingService.canProcessLatestTransactionOnly(any(), any(), any())).thenReturn(true);
+        return loan;
+    }
+
+    private static LoanTransaction transactionOnTheLatestPath(final Loan loan, final boolean interestWaiver) {
+        final LoanTransaction transaction = Mockito.mock(LoanTransaction.class);
+        final Money amount = Mockito.mock(Money.class);
+        when(transaction.isInterestWaiver()).thenReturn(interestWaiver);
+        when(transaction.isNotWaiver()).thenReturn(!interestWaiver);
+        when(transaction.isNotRepaymentLikeType()).thenReturn(interestWaiver);
+        when(transaction.isNotRecoveryRepayment()).thenReturn(true);
+        when(transaction.getAmount(loan.getCurrency())).thenReturn(amount);
+        return transaction;
     }
 }

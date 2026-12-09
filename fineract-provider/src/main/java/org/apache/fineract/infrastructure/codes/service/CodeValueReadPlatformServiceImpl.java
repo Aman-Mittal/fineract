@@ -18,20 +18,21 @@
  */
 package org.apache.fineract.infrastructure.codes.service;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import com.querydsl.core.Tuple;
+import com.querydsl.sql.SQLQueryFactory;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.codes.data.CodeValueData;
 import org.apache.fineract.infrastructure.codes.domain.CodeValueRepository;
 import org.apache.fineract.infrastructure.codes.exception.CodeValueNotFoundException;
 import org.apache.fineract.infrastructure.codes.mapper.CodeValueMapper;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
+import org.apache.fineract.query.QMCode;
+import org.apache.fineract.query.QMCodeValue;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,31 +41,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class CodeValueReadPlatformServiceImpl implements CodeValueReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final SQLQueryFactory queryFactory;
     private final PlatformSecurityContext context;
     private final CodeValueRepository codeValueRepository;
     private final CodeValueMapper codeValueMapper;
 
-    private static final class CodeValueDataMapper implements RowMapper<CodeValueData> {
-
-        private String schema() {
-            return " cv.id as id, cv.code_value as value, cv.code_id as codeId, cv.code_description as description, cv.order_position as position,"
-                    + " cv.is_active isActive, cv.is_mandatory as mandatory from m_code_value as cv join m_code c on cv.code_id = c.id ";
-        }
-
-        @Override
-        public CodeValueData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-
-            final Long id = rs.getLong("id");
-            final String value = rs.getString("value");
-            final Integer position = rs.getInt("position");
-            final String description = rs.getString("description");
-            final boolean isActive = rs.getBoolean("isActive");
-            final boolean mandatory = rs.getBoolean("mandatory");
-
-            return CodeValueData.instance(id, value, position, description, isActive, mandatory);
-        }
-    }
+    private final QMCode code = new QMCode("c");
+    private final QMCodeValue cv = new QMCodeValue("cv");
 
     @Override
     @Cacheable(value = "code_values", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#code+'cv')")
@@ -72,10 +55,13 @@ public class CodeValueReadPlatformServiceImpl implements CodeValueReadPlatformSe
 
         this.context.authenticatedUser();
 
-        final CodeValueDataMapper rm = new CodeValueDataMapper();
-        final String sql = "select " + rm.schema() + "where c.code_name like ? and cv.is_active = true order by position";
-
-        return this.jdbcTemplate.query(sql, rm, new Object[] { code }); // NOSONAR
+        return queryFactory.select(cv.id, cv.codeValue, cv.codeDescription, cv.orderPosition, cv.isActive, cv.isMandatory).from(cv)
+                .innerJoin(this.code).on(cv.codeId.eq(this.code.id)).where(this.code.codeName.like(code), cv.isActive.isTrue())
+                .orderBy(cv.orderPosition.asc()).fetch().stream()
+                .map(row -> CodeValueData.instance(row.get(cv.id).longValue(), row.get(cv.codeValue), row.get(cv.orderPosition),
+                        row.get(cv.codeDescription), row.get(cv.isActive), row.get(cv.isMandatory)))
+                // mutable like the old JdbcTemplate result: AccountingRuleApiResource calls addAll() on it
+                .collect(Collectors.toCollection(ArrayList::new));
     }
 
     @Override
@@ -84,27 +70,37 @@ public class CodeValueReadPlatformServiceImpl implements CodeValueReadPlatformSe
 
         this.context.authenticatedUser();
 
-        final CodeValueDataMapper rm = new CodeValueDataMapper();
-        final String sql = "select " + rm.schema() + "where cv.code_id = ? order by position";
-
-        return this.jdbcTemplate.query(sql, rm, new Object[] { codeId }); // NOSONAR
+        return queryFactory.select(cv.id, cv.codeValue, cv.codeDescription, cv.orderPosition, cv.isActive, cv.isMandatory).from(cv)
+                .innerJoin(this.code).on(cv.codeId.eq(this.code.id)).where(this.code.id.eq(codeId.intValue()))
+                .orderBy(cv.orderPosition.asc()).fetch().stream()
+                .map(row -> CodeValueData.instance(row.get(cv.id).longValue(), row.get(cv.codeValue), row.get(cv.orderPosition),
+                        row.get(cv.codeDescription), row.get(cv.isActive), row.get(cv.isMandatory)))
+                .collect(Collectors.toCollection(ArrayList::new));
     }
 
     @Override
     @Cacheable(value = "code_values", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#codeValueId+'cv_by_id')")
     public CodeValueData retrieveCodeValue(final Long codeValueId) {
 
-        try {
-            this.context.authenticatedUser();
+        this.context.authenticatedUser();
+        CodeValueData codeValueData = new CodeValueData();
 
-            final CodeValueDataMapper rm = new CodeValueDataMapper();
-            final String sql = "select " + rm.schema() + " where cv.id = ? order by position";
+        // returns null if nothing found does not throw.
+        Tuple result = queryFactory.select(cv.id, cv.codeValue, cv.codeDescription, cv.orderPosition, cv.isActive, cv.isMandatory).from(cv)
+                .innerJoin(code).on(cv.codeId.eq(code.id)).where(cv.id.eq(codeValueId.intValue())).fetchOne();
 
-            return this.jdbcTemplate.queryForObject(sql, rm, new Object[] { codeValueId }); // NOSONAR
-        } catch (final EmptyResultDataAccessException e) {
-            throw new CodeValueNotFoundException(codeValueId, e);
+        if (result == null) {
+            throw new CodeValueNotFoundException(codeValueId);
         }
 
+        codeValueData.setId(result.get(cv.id).longValue());
+        codeValueData.setName(result.get(cv.codeValue));
+        codeValueData.setDescription(result.get(cv.codeDescription));
+        codeValueData.setPosition(result.get(cv.orderPosition));
+        codeValueData.setActive(result.get(cv.isActive));
+        codeValueData.setMandatory(result.get(cv.isMandatory));
+
+        return codeValueData;
     }
 
     @Override

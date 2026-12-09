@@ -125,11 +125,14 @@ import org.apache.fineract.portfolio.savings.service.RecurringDepositProductWrit
 import org.apache.fineract.portfolio.savings.service.SavingsAccountActivationService;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountActivationServiceImpl;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountApplicationTransitionApiJsonValidator;
+import org.apache.fineract.portfolio.savings.service.SavingsAccountApplicationTransitionValidator;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountChargeReadPlatformService;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountChargeReadPlatformServiceImpl;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountDomainService;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountInterestCalculationService;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountInterestCalculationServiceImpl;
+import org.apache.fineract.portfolio.savings.service.SavingsAccountInterestPostingReadService;
+import org.apache.fineract.portfolio.savings.service.SavingsAccountInterestPostingReadServiceImpl;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountInterestPostingService;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountInterestPostingServiceImpl;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountPostInterestService;
@@ -138,6 +141,8 @@ import org.apache.fineract.portfolio.savings.service.SavingsAccountReadPlatformS
 import org.apache.fineract.portfolio.savings.service.SavingsAccountReadPlatformServiceImpl;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountTemplateReadPlatformService;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountTemplateReadPlatformServiceImpl;
+import org.apache.fineract.portfolio.savings.service.SavingsAccountTransactionReadService;
+import org.apache.fineract.portfolio.savings.service.SavingsAccountTransactionReadServiceImpl;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountWritePlatformService;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountWritePlatformServiceJpaRepositoryImpl;
 import org.apache.fineract.portfolio.savings.service.SavingsApplicationProcessWritePlatformService;
@@ -340,6 +345,7 @@ public class SavingsConfiguration {
             ClientRepositoryWrapper clientRepository, GroupRepository groupRepository, SavingsProductRepository savingsProductRepository,
             NoteRepository noteRepository, StaffRepositoryWrapper staffRepository,
             SavingsAccountApplicationTransitionApiJsonValidator savingsAccountApplicationTransitionApiJsonValidator,
+            SavingsAccountApplicationTransitionValidator savingsAccountApplicationTransitionValidator,
             SavingsAccountChargeAssembler savingsAccountChargeAssembler, AccountAssociationsRepository accountAssociationsRepository,
             FromJsonHelper fromJsonHelper, CalendarInstanceRepository calendarInstanceRepository,
             ConfigurationDomainService configurationDomainService, AccountNumberFormatRepositoryWrapper accountNumberFormatRepository,
@@ -347,9 +353,9 @@ public class SavingsConfiguration {
         return new DepositApplicationProcessWritePlatformServiceJpaRepositoryImpl(context, depositAccountInterestCalculationService,
                 savingAccountRepository, fixedDepositAccountRepository, recurringDepositAccountRepository, depositAccountAssembler,
                 depositAccountDataValidator, accountNumberGenerator, clientRepository, groupRepository, savingsProductRepository,
-                noteRepository, staffRepository, savingsAccountApplicationTransitionApiJsonValidator, savingsAccountChargeAssembler,
-                accountAssociationsRepository, fromJsonHelper, calendarInstanceRepository, configurationDomainService,
-                accountNumberFormatRepository, businessEventNotifierService);
+                noteRepository, staffRepository, savingsAccountApplicationTransitionApiJsonValidator,
+                savingsAccountApplicationTransitionValidator, savingsAccountChargeAssembler, accountAssociationsRepository, fromJsonHelper,
+                calendarInstanceRepository, configurationDomainService, accountNumberFormatRepository, businessEventNotifierService);
     }
 
     @Bean
@@ -407,6 +413,12 @@ public class SavingsConfiguration {
     }
 
     @Bean
+    @ConditionalOnMissingBean(SavingsAccountApplicationTransitionValidator.class)
+    public SavingsAccountApplicationTransitionValidator savingsAccountApplicationTransitionValidator() {
+        return new SavingsAccountApplicationTransitionValidator();
+    }
+
+    @Bean
     @ConditionalOnMissingBean(SavingsAccountChargeReadPlatformService.class)
     public SavingsAccountChargeReadPlatformService savingsAccountChargeReadPlatformService(PlatformSecurityContext context,
             ChargeDropdownReadPlatformService chargeDropdownReadPlatformService, JdbcTemplate jdbcTemplate,
@@ -452,11 +464,26 @@ public class SavingsConfiguration {
     @Bean
     @ConditionalOnMissingBean(SavingsAccountReadPlatformService.class)
     public SavingsAccountReadPlatformService savingsAccountReadPlatformService(PlatformSecurityContext context, JdbcTemplate jdbcTemplate,
-            SavingsAccountAssembler savingAccountAssembler, PaginationHelper paginationHelper, DatabaseSpecificSQLGenerator sqlGenerator,
+            PaginationHelper paginationHelper, DatabaseSpecificSQLGenerator sqlGenerator,
             SavingsAccountRepositoryWrapper savingsAccountRepositoryWrapper, ColumnValidator columnValidator,
+            SavingsAccountTransactionReadService savingsAccountTransactionReadService,
+            SavingsAccountInterestPostingReadService savingsAccountInterestPostingReadService) {
+        return new SavingsAccountReadPlatformServiceImpl(context, jdbcTemplate, paginationHelper, columnValidator, sqlGenerator,
+                savingsAccountRepositoryWrapper, savingsAccountTransactionReadService, savingsAccountInterestPostingReadService);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(SavingsAccountTransactionReadService.class)
+    public SavingsAccountTransactionReadService savingsAccountTransactionReadService(JdbcTemplate jdbcTemplate,
             SavingsAccountTransactionRepository savingsAccountTransactionRepository) {
-        return new SavingsAccountReadPlatformServiceImpl(context, jdbcTemplate, savingAccountAssembler, paginationHelper, columnValidator,
-                sqlGenerator, savingsAccountRepositoryWrapper, savingsAccountTransactionRepository);
+        return new SavingsAccountTransactionReadServiceImpl(jdbcTemplate, savingsAccountTransactionRepository);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(SavingsAccountInterestPostingReadService.class)
+    public SavingsAccountInterestPostingReadService savingsAccountInterestPostingReadService(JdbcTemplate jdbcTemplate,
+            SavingsAccountAssembler savingAccountAssembler) {
+        return new SavingsAccountInterestPostingReadServiceImpl(jdbcTemplate, savingAccountAssembler);
     }
 
     @Bean
@@ -483,6 +510,7 @@ public class SavingsConfiguration {
             SavingsAccountChargeDataValidator savingsAccountChargeDataValidator,
             PaymentDetailWritePlatformService paymentDetailWritePlatformService, SavingsAccountDomainService savingsAccountDomainService,
             NoteRepository noteRepository, AccountTransfersReadPlatformService accountTransfersReadPlatformService,
+            org.apache.fineract.portfolio.client.domain.ClientTransactionRepository clientTransactionRepository,
             AccountAssociationsReadPlatformService accountAssociationsReadPlatformService, ChargeRepositoryWrapper chargeRepository,
             SavingsAccountChargeRepositoryWrapper savingsAccountChargeRepository, HolidayRepositoryWrapper holidayRepository,
             WorkingDaysRepositoryWrapper workingDaysRepository, ConfigurationDomainService configurationDomainService,
@@ -495,11 +523,12 @@ public class SavingsConfiguration {
         return new SavingsAccountWritePlatformServiceJpaRepositoryImpl(context, fromApiJsonDeserializer, savingAccountRepositoryWrapper,
                 staffRepository, savingsAccountTransactionRepository, savingAccountAssembler, savingsAccountInterestCalculationService,
                 savingsAccountTransactionDataValidator, savingsAccountChargeDataValidator, paymentDetailWritePlatformService,
-                savingsAccountDomainService, noteRepository, accountTransfersReadPlatformService, accountAssociationsReadPlatformService,
-                chargeRepository, savingsAccountChargeRepository, holidayRepository, workingDaysRepository, configurationDomainService,
-                depositAccountOnHoldTransactionRepository, entityDatatableChecksWritePlatformService, appuserRepository,
-                standingInstructionRepository, businessEventNotifierService, gsimRepository, savingsAccountInterestPostingService,
-                savingsAccountPostInterestService, savingsAccountActivationService, externalIdFactory);
+                savingsAccountDomainService, noteRepository, accountTransfersReadPlatformService, clientTransactionRepository,
+                accountAssociationsReadPlatformService, chargeRepository, savingsAccountChargeRepository, holidayRepository,
+                workingDaysRepository, configurationDomainService, depositAccountOnHoldTransactionRepository,
+                entityDatatableChecksWritePlatformService, appuserRepository, standingInstructionRepository, businessEventNotifierService,
+                gsimRepository, savingsAccountInterestPostingService, savingsAccountPostInterestService, savingsAccountActivationService,
+                externalIdFactory);
     }
 
     @Bean
@@ -510,6 +539,7 @@ public class SavingsConfiguration {
             ClientRepositoryWrapper clientRepository, GroupRepository groupRepository, SavingsProductRepository savingsProductRepository,
             NoteRepository noteRepository, StaffRepositoryWrapper staffRepository,
             SavingsAccountApplicationTransitionApiJsonValidator savingsAccountApplicationTransitionApiJsonValidator,
+            SavingsAccountApplicationTransitionValidator savingsAccountApplicationTransitionValidator,
             SavingsAccountChargeAssembler savingsAccountChargeAssembler, CommandProcessingService commandProcessingService,
             SavingsAccountDomainService savingsAccountDomainService, SavingsAccountWritePlatformService savingsAccountWritePlatformService,
             AccountNumberFormatRepositoryWrapper accountNumberFormatRepository, BusinessEventNotifierService businessEventNotifierService,
@@ -517,8 +547,9 @@ public class SavingsConfiguration {
             GroupRepositoryWrapper groupRepositoryWrapper, GroupSavingsIndividualMonitoringWritePlatformService gsimWritePlatformService) {
         return new SavingsApplicationProcessWritePlatformServiceJpaRepositoryImpl(context, savingAccountRepository, savingAccountAssembler,
                 savingsAccountDataValidator, accountNumberGenerator, clientRepository, groupRepository, savingsProductRepository,
-                noteRepository, staffRepository, savingsAccountApplicationTransitionApiJsonValidator, savingsAccountChargeAssembler,
-                commandProcessingService, savingsAccountDomainService, savingsAccountWritePlatformService, accountNumberFormatRepository,
+                noteRepository, staffRepository, savingsAccountApplicationTransitionApiJsonValidator,
+                savingsAccountApplicationTransitionValidator, savingsAccountChargeAssembler, commandProcessingService,
+                savingsAccountDomainService, savingsAccountWritePlatformService, accountNumberFormatRepository,
                 businessEventNotifierService, entityDatatableChecksWritePlatformService, gsimRepository, groupRepositoryWrapper,
                 gsimWritePlatformService);
     }

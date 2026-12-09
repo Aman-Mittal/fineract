@@ -80,6 +80,7 @@ import org.apache.fineract.portfolio.client.domain.Client;
 import org.apache.fineract.portfolio.client.domain.ClientRepositoryWrapper;
 import org.apache.fineract.portfolio.common.domain.DayOfWeekType;
 import org.apache.fineract.portfolio.common.domain.DaysInMonthType;
+import org.apache.fineract.portfolio.common.domain.DaysInYearCustomStrategyType;
 import org.apache.fineract.portfolio.common.domain.DaysInYearType;
 import org.apache.fineract.portfolio.common.domain.MonthEndDueDateStrategy;
 import org.apache.fineract.portfolio.common.domain.MonthlyDueDateResolver;
@@ -119,6 +120,7 @@ import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanSchedul
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleModelPeriod;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleProcessingType;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
+import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.ScheduledDateGenerator;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.SemiMonthlyDueDays;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.SemiMonthlyScheduleDates;
 import org.apache.fineract.portfolio.loanaccount.serialization.VariableLoanScheduleFromApiJsonValidator;
@@ -152,6 +154,9 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class LoanScheduleAssembler {
 
+    /** How far a non-working-day or holiday move can push the first due date and still be re-anchored. */
+    static final int MAX_NON_WORKING_DAY_MOVE_DAYS = 7;
+
     private final FromJsonHelper fromApiJsonHelper;
     private final LoanProductRepository loanProductRepository;
     private final ApplicationCurrencyRepositoryWrapper applicationCurrencyRepository;
@@ -176,6 +181,7 @@ public class LoanScheduleAssembler {
     private final LoanChargeService loanChargeService;
     private final LoanScheduleService loanScheduleService;
     private final LoanProductRelatedDetailUpdateUtil relatedDetailUpdateUtil;
+    private final ScheduledDateGenerator scheduledDateGenerator;
 
     public LoanApplicationTerms assembleLoanTerms(final JsonElement element) {
         final Long loanProductId = this.fromApiJsonHelper.extractLongNamed("productId", element);
@@ -573,6 +579,15 @@ public class LoanScheduleAssembler {
                     .extractBooleanNamed(LoanApiConstants.INTEREST_RECOGNITION_ON_DISBURSEMENT_DATE, element);
         }
 
+        DaysInYearCustomStrategyType daysInYearCustomStrategy = loanProduct.getLoanProductRelatedDetail().getDaysInYearCustomStrategy();
+        if (this.fromApiJsonHelper.parameterExists(LoanApiConstants.daysInYearCustomStrategyParameterName, element)) {
+            daysInYearCustomStrategy = this.fromApiJsonHelper.enumValueOfParameterNamed(
+                    LoanApiConstants.daysInYearCustomStrategyParameterName, element, DaysInYearCustomStrategyType.class);
+        } else if (!DaysInYearType.ACTUAL.equals(daysInYearType)) {
+            // The strategy inherited from the product only applies to ACTUAL days in year
+            daysInYearCustomStrategy = null;
+        }
+
         boolean allowFullTermForTranche = loanProduct.isAllowFullTermForTranche();
         if (this.fromApiJsonHelper.parameterExists(LoanApiConstants.ALLOW_FULL_TERM_FOR_TRANCHE, element)) {
             allowFullTermForTranche = this.fromApiJsonHelper.extractBooleanNamed(LoanApiConstants.ALLOW_FULL_TERM_FOR_TRANCHE, element);
@@ -603,8 +618,7 @@ public class LoanScheduleAssembler {
                 loanProduct.getLoanProductRelatedDetail().getSupportedInterestRefundTypes(),
                 loanProduct.getLoanProductRelatedDetail().getSupportedFeeRefundTypes(),
                 loanProduct.getLoanProductRelatedDetail().getChargeOffBehaviour(), interestRecognitionOnDisbursementDate,
-                loanProduct.getLoanProductRelatedDetail().getDaysInYearCustomStrategy(),
-                loanProduct.getLoanProductRelatedDetail().isEnableIncomeCapitalization(),
+                daysInYearCustomStrategy, loanProduct.getLoanProductRelatedDetail().isEnableIncomeCapitalization(),
                 loanProduct.getLoanProductRelatedDetail().getCapitalizedIncomeCalculationType(),
                 loanProduct.getLoanProductRelatedDetail().getCapitalizedIncomeStrategy(),
                 loanProduct.getLoanProductRelatedDetail().getCapitalizedIncomeType(),
@@ -862,6 +876,34 @@ public class LoanScheduleAssembler {
                 loanRepaymentScheduleTransactionProcessor);
     }
 
+    /**
+     * The date a variable schedule is anchored at when the loan has no repayments-starting-from date: the first due
+     * date the schedule is generated from, before any non-working-day or holiday move. Anchoring at installment 1's
+     * stored due date instead re-seeds every later due date from the moved day (a first due date moved from Sunday the
+     * 20th to Monday the 21st put all later installments on the 21st), so editing installment amounts moved due dates
+     * the user never touched. A loan synced with a meeting calendar keeps the stored date, since the calendar decides
+     * its dates, and so does a semi-monthly loan, whose due dates are fixed days of the month rather than re-seeded
+     * from the previous one.
+     */
+    static LocalDate firstRepaymentAnchor(final Loan loan, final Calendar loanCalendar,
+            final ScheduledDateGenerator scheduledDateGenerator) {
+        final LocalDate scheduledFirst = loan.fetchRepaymentScheduleInstallment(1).getDueDate();
+        final LoanProductRelatedDetail detail = loan.getLoanRepaymentScheduleDetail();
+        final LocalDate seed = loan.getRepaymentStartDateType() != null && loan.getRepaymentStartDateType().isSubmittedOnDate()
+                ? loan.getSubmittedOnDate()
+                : loan.getExpectedDisbursedOnLocalDate();
+        final PeriodFrequencyType frequency = detail.getRepaymentPeriodFrequencyType();
+        if (loanCalendar != null || seed == null || frequency == null || frequency.isSemiMonthly() || detail.getRepayEvery() == null) {
+            return scheduledFirst;
+        }
+        final LocalDate natural = scheduledDateGenerator.getRepaymentPeriodDate(frequency, detail.getRepayEvery(), seed,
+                detail.getMonthEndDueDateStrategy());
+        // only a first date moved off a non-working day or holiday is re-anchored; any other one is kept as set
+        return natural != null && Math.abs(DateUtils.getExactDifferenceInDays(natural, scheduledFirst)) <= MAX_NON_WORKING_DAY_MOVE_DAYS
+                ? natural
+                : scheduledFirst;
+    }
+
     public void assempleVariableScheduleFrom(final Loan loan, final String json) {
         this.variableLoanScheduleFromApiJsonValidator.validateSchedule(json, loan);
 
@@ -1032,7 +1074,7 @@ public class LoanScheduleAssembler {
             throw new PlatformApiDataValidationException(dataValidationErrors);
         }
         if (loan.getExpectedFirstRepaymentOnDate() == null) {
-            loan.setExpectedFirstRepaymentOnDate(loan.fetchRepaymentScheduleInstallment(1).getDueDate());
+            loan.setExpectedFirstRepaymentOnDate(firstRepaymentAnchor(loan, loanCalendar, this.scheduledDateGenerator));
         }
         final LocalDate recalculateFrom = null;
         ScheduleGeneratorDTO scheduleGeneratorDTO = this.loanUtilService.buildScheduleGeneratorDTO(loan, recalculateFrom);
@@ -1508,6 +1550,15 @@ public class LoanScheduleAssembler {
             changes.put(LoanProductConstants.DAYS_IN_YEAR_TYPE_PARAMETER_NAME, newValue);
             changes.put("locale", localeAsInput);
             loanProductRelatedDetail.setDaysInYearType(newValue);
+        }
+
+        if (command.parameterExists(LoanProductConstants.DAYS_IN_YEAR_CUSTOM_STRATEGY_TYPE_PARAMETER_NAME)) {
+            relatedDetailUpdateUtil.updateDaysInYearCustomStrategy(loanProductRelatedDetail, command, changes);
+        } else if (loanProductRelatedDetail.getDaysInYearCustomStrategy() != null
+                && !DaysInYearType.ACTUAL.equals(loanProductRelatedDetail.fetchDaysInYearType())) {
+            // The strategy kept from before only applies to ACTUAL days in year
+            changes.put(LoanProductConstants.DAYS_IN_YEAR_CUSTOM_STRATEGY_TYPE_PARAMETER_NAME, null);
+            loanProductRelatedDetail.setDaysInYearCustomStrategy(null);
         }
 
         if (command.isChangeInBooleanParameterNamed(LoanProductConstants.IS_INTEREST_RECALCULATION_ENABLED_PARAMETER_NAME,

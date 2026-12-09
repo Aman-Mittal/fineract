@@ -33,6 +33,7 @@ jobs:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
       IMAGE_NAME: fineract
       COMPOSE_FILE: docker-compose-mysql-test.yml
+      ORG_GRADLE_PROJECT_testDatabaseEngine: mysql
       DOCKER_LOG_DIR: ci-logs/mysql-shard-${{ matrix.shard_index }}
       AWS_ENDPOINT_URL: http://localhost:4566
       AWS_ACCESS_KEY_ID: localstack
@@ -44,7 +45,7 @@ jobs:
 
     steps:
       - name: Set up JDK 25
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: '25'
           distribution: 'zulu'

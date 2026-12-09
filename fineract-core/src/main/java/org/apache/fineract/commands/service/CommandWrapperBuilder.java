@@ -30,10 +30,8 @@ import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_APPROVALUNDO;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_APPROVE;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_APPROVE_DIVIDEND;
-import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_ASSIGNROLE;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_ASSIGNSTAFF;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_ASSOCIATECLIENTS;
-import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_ASSOCIATEGROUPS;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_ATTACH;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_BLOCK;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_BLOCKCREDIT;
@@ -68,8 +66,6 @@ import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_DEPOSIT;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_DETACH;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_DISABLE;
-import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_DISASSOCIATECLIENTS;
-import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_DISASSOCIATEGROUPS;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_DISBURSALLASTUNDO;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_DISBURSALUNDO;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_DISBURSE;
@@ -91,6 +87,7 @@ import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_INVALIDATE;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_LOAN_WITHDRAWAL;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_LOAN_WITHDRAWAL_UNDO;
+import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_MANUAL_FEE_REFUND_TRANSACTION;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_MANUAL_INTEREST_REFUND_TRANSACTION;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_MERCHANTISSUEDREFUND;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_PAY;
@@ -103,6 +100,7 @@ import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_REACTIVATE;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_REAGE;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_REAMORTIZE;
+import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_RECALCULATE;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_RECOVERGUARANTEES;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_RECOVERYPAYMENT;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_RECREATE;
@@ -119,11 +117,8 @@ import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_REVERSETRANSACTION;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_SALE;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_SAVE;
-import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_SAVECOLLECTIONSHEET;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_SETFRAUD;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_SETTLECASHFROMCASHIER;
-import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_TRANSFERCLIENTS;
-import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_UNASSIGNROLE;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_UNASSIGNSTAFF;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_UNBLOCK;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_UNBLOCKCREDIT;
@@ -142,7 +137,6 @@ import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_UPDATECASHIERALLOCATION;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_UPDATEDELINQUENCY;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_UPDATELOANOFFICER;
-import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_UPDATEROLE;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_UPDATERUNNINGBALANCE;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_UPDATESAVINGSACCOUNT;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ACTION_UPDATESAVINGSOFFICER;
@@ -161,7 +155,6 @@ import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_BATCH_BUSINESS_STEP;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_CENTER;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_CLIENT;
-import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_CLIENTIDENTIFIER;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_CLIENT_COLLATERAL_PRODUCT;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_CODE;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_CODEVALUE;
@@ -190,7 +183,6 @@ import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_FIXEDDEPOSITPRODUCT;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_FUND;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_GLACCOUNT;
-import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_GLCLOSURE;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_GLIMLOAN;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_GROUP;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_GSIMACCOUNT;
@@ -206,7 +198,6 @@ import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_LOAN_AVAILABLE_DISBURSEMENT_AMOUNT;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_LOAN_COLLATERAL_PRODUCT;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_LOAN_ORIGINATOR;
-import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_OFFICE;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_OFFICETRANSACTION;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_ORGANISATIONCREDITBUREAU;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_PERIODICACCRUALACCOUNTING;
@@ -469,22 +460,6 @@ public class CommandWrapperBuilder {
         this.entityName = ENTITY_USER;
         this.entityId = userId;
         this.href = "/users/" + userId;
-        return this;
-    }
-
-    public CommandWrapperBuilder createOffice() {
-        this.actionName = ACTION_CREATE;
-        this.entityName = ENTITY_OFFICE;
-        this.entityId = null;
-        this.href = "/offices/template";
-        return this;
-    }
-
-    public CommandWrapperBuilder updateOffice(final Long officeId) {
-        this.actionName = ACTION_UPDATE;
-        this.entityName = ENTITY_OFFICE;
-        this.entityId = officeId;
-        this.href = "/offices/" + officeId;
         return this;
     }
 
@@ -826,6 +801,15 @@ public class CommandWrapperBuilder {
         return this;
     }
 
+    public CommandWrapperBuilder chargebackWorkingCapitalLoanTransaction(final Long loanId, final Long transactionId) {
+        this.actionName = ACTION_CHARGEBACK;
+        this.entityName = ENTITY_WORKINGCAPITALLOANTRANSACTION;
+        this.entityId = transactionId;
+        this.loanId = loanId;
+        this.href = "/working-capital-loans/" + loanId + "/transactions/" + transactionId + "?command=chargeback";
+        return this;
+    }
+
     public CommandWrapperBuilder adjustByDeltaWorkingCapitalLoanTransaction(final Long loanId, final Long transactionId) {
         this.actionName = ACTION_ADJUST_BY_DELTA;
         this.entityName = ENTITY_WORKINGCAPITALLOANTRANSACTION;
@@ -946,33 +930,6 @@ public class CommandWrapperBuilder {
         this.entityName = "WC_NEAR_BREACH_ACTION";
         this.entityId = loanId;
         this.href = "/working-capital-loans/" + loanId + "/near-breach-actions";
-        return this;
-    }
-
-    public CommandWrapperBuilder createClientIdentifier(final Long clientId) {
-        this.actionName = ACTION_CREATE;
-        this.entityName = ENTITY_CLIENTIDENTIFIER;
-        this.entityId = null;
-        this.clientId = clientId;
-        this.href = "/clients/" + clientId + "/identifiers/template";
-        return this;
-    }
-
-    public CommandWrapperBuilder updateClientIdentifier(final Long clientId, final Long clientIdentifierId) {
-        this.actionName = ACTION_UPDATE;
-        this.entityName = ENTITY_CLIENTIDENTIFIER;
-        this.entityId = clientIdentifierId;
-        this.clientId = clientId;
-        this.href = "/clients/" + clientId + "/identifiers/" + clientIdentifierId;
-        return this;
-    }
-
-    public CommandWrapperBuilder deleteClientIdentifier(final Long clientId, final Long clientIdentifierId) {
-        this.actionName = ACTION_DELETE;
-        this.entityName = ENTITY_CLIENTIDENTIFIER;
-        this.entityId = clientIdentifierId;
-        this.clientId = clientId;
-        this.href = "/clients/" + clientId + "/identifiers/" + clientIdentifierId;
         return this;
     }
 
@@ -1776,30 +1733,6 @@ public class CommandWrapperBuilder {
         return this;
     }
 
-    public CommandWrapperBuilder createGLClosure() {
-        this.actionName = ACTION_CREATE;
-        this.entityName = ENTITY_GLCLOSURE;
-        this.entityId = null;
-        this.href = "/glclosures/template";
-        return this;
-    }
-
-    public CommandWrapperBuilder updateGLClosure(final Long glClosureId) {
-        this.actionName = ACTION_UPDATE;
-        this.entityName = ENTITY_GLCLOSURE;
-        this.entityId = glClosureId;
-        this.href = "/glclosures/" + glClosureId;
-        return this;
-    }
-
-    public CommandWrapperBuilder deleteGLClosure(final Long glClosureId) {
-        this.actionName = ACTION_DELETE;
-        this.entityName = ENTITY_GLCLOSURE;
-        this.entityId = glClosureId;
-        this.href = "/glclosures/" + glClosureId;
-        return this;
-    }
-
     public CommandWrapperBuilder excuteAccrualAccounting() {
         this.actionName = ACTION_EXECUTE;
         this.entityName = ENTITY_PERIODICACCRUALACCOUNTING;
@@ -2238,15 +2171,6 @@ public class CommandWrapperBuilder {
         return this;
     }
 
-    public CommandWrapperBuilder saveGroupCollectionSheet(final Long groupId) {
-        this.actionName = ACTION_SAVECOLLECTIONSHEET;
-        this.entityName = ENTITY_GROUP;
-        this.entityId = groupId;
-        this.groupId = groupId;
-        this.href = "/groups/" + groupId + "?command=saveCollectionSheet";
-        return this;
-    }
-
     public CommandWrapperBuilder saveIndividualCollectionSheet() {
         this.actionName = ACTION_SAVE;
         this.entityName = ENTITY_COLLECTIONSHEET;
@@ -2260,51 +2184,6 @@ public class CommandWrapperBuilder {
         this.entityId = groupId;
         this.groupId = groupId;
         this.href = "/groups/" + groupId + "?command=associateClients";
-        return this;
-    }
-
-    public CommandWrapperBuilder disassociateClientsFromGroup(final Long groupId) {
-        this.actionName = ACTION_DISASSOCIATECLIENTS;
-        this.entityName = ENTITY_GROUP;
-        this.entityId = groupId;
-        this.groupId = groupId;
-        this.href = "/groups/" + groupId + "?command=disassociateClients";
-        return this;
-    }
-
-    public CommandWrapperBuilder transferClientsBetweenGroups(final Long sourceGroupId) {
-        this.actionName = ACTION_TRANSFERCLIENTS;
-        this.entityName = ENTITY_GROUP;
-        this.entityId = sourceGroupId;
-        this.groupId = sourceGroupId;
-        this.href = "/groups/" + sourceGroupId + "?command=transferClients";
-        return this;
-    }
-
-    public CommandWrapperBuilder unassignGroupStaff(final Long groupId) {
-        this.actionName = ACTION_UNASSIGNSTAFF;
-        this.entityName = ENTITY_GROUP;
-        this.entityId = groupId;
-        this.groupId = groupId;
-        this.href = "/groups/" + groupId;
-        return this;
-    }
-
-    public CommandWrapperBuilder assignGroupStaff(final Long groupId) {
-        this.actionName = ACTION_ASSIGNSTAFF;
-        this.entityName = ENTITY_GROUP;
-        this.entityId = groupId;
-        this.groupId = groupId;
-        this.href = "/groups/" + groupId + "?command=assignStaff";
-        return this;
-    }
-
-    public CommandWrapperBuilder closeGroup(final Long groupId) {
-        this.actionName = ACTION_CLOSE;
-        this.entityName = ENTITY_GROUP;
-        this.entityId = groupId;
-        this.groupId = groupId;
-        this.href = "/groups/" + groupId + "?command=close";
         return this;
     }
 
@@ -2370,71 +2249,12 @@ public class CommandWrapperBuilder {
         return this;
     }
 
-    public CommandWrapperBuilder createCenter() {
-        this.actionName = ACTION_CREATE;
-        this.entityName = ENTITY_CENTER;
-        this.href = "/centers/template";
-        return this;
-    }
-
-    public CommandWrapperBuilder updateCenter(final Long centerId) {
-        this.actionName = ACTION_UPDATE;
-        this.entityName = ENTITY_CENTER;
-        this.entityId = centerId;
-        this.href = "/centers/" + centerId;
-        return this;
-    }
-
-    public CommandWrapperBuilder deleteCenter(final Long centerId) {
-        this.actionName = ACTION_DELETE;
-        this.entityName = ENTITY_CENTER;
-        this.entityId = centerId;
-        this.href = "/centers/" + centerId;
-        return this;
-    }
-
     public CommandWrapperBuilder activateCenter(final Long centerId) {
         this.actionName = ACTION_ACTIVATE;
         this.entityName = ENTITY_CENTER;
         this.entityId = centerId;
         this.groupId = centerId;
         this.href = "/centers/" + centerId + "?command=activate";
-        return this;
-    }
-
-    public CommandWrapperBuilder saveCenterCollectionSheet(final Long centerId) {
-        this.actionName = ACTION_SAVECOLLECTIONSHEET;
-        this.entityName = ENTITY_CENTER;
-        this.entityId = centerId;
-        this.groupId = centerId;
-        this.href = "/centers/" + centerId + "?command=saveCollectionSheet";
-        return this;
-    }
-
-    public CommandWrapperBuilder closeCenter(final Long centerId) {
-        this.actionName = ACTION_CLOSE;
-        this.entityName = ENTITY_CENTER;
-        this.entityId = centerId;
-        this.groupId = centerId;
-        this.href = "/centers/" + centerId + "?command=close";
-        return this;
-    }
-
-    public CommandWrapperBuilder associateGroupsToCenter(final Long centerId) {
-        this.actionName = ACTION_ASSOCIATEGROUPS;
-        this.entityName = ENTITY_CENTER;
-        this.entityId = centerId;
-        this.groupId = centerId;
-        this.href = "/groups/" + centerId + "?command=associateGroups";
-        return this;
-    }
-
-    public CommandWrapperBuilder disassociateGroupsFromCenter(final Long centerId) {
-        this.actionName = ACTION_DISASSOCIATEGROUPS;
-        this.entityName = ENTITY_CENTER;
-        this.entityId = centerId;
-        this.groupId = centerId;
-        this.href = "/groups/" + centerId + "?command=disassociateGroups";
         return this;
     }
 
@@ -2491,33 +2311,6 @@ public class CommandWrapperBuilder {
         this.entityName = ENTITY_HOLIDAY;
         this.entityId = holidayId;
         this.href = "/holidays/" + holidayId + "command=delete";
-        return this;
-    }
-
-    public CommandWrapperBuilder assignRole(final Long groupId) {
-        this.actionName = ACTION_ASSIGNROLE;
-        this.entityName = ENTITY_GROUP;
-        this.groupId = groupId;
-        this.entityId = null;
-        this.href = "/groups/" + groupId + "?command=assignRole";
-        return this;
-    }
-
-    public CommandWrapperBuilder unassignRole(final Long groupId, final Long roleId) {
-        this.actionName = ACTION_UNASSIGNROLE;
-        this.entityName = ENTITY_GROUP;
-        this.groupId = groupId;
-        this.entityId = roleId;
-        this.href = "/groups/" + groupId + "?command=unassignRole";
-        return this;
-    }
-
-    public CommandWrapperBuilder updateRole(final Long groupId, final Long roleId) {
-        this.actionName = ACTION_UPDATEROLE;
-        this.entityName = ENTITY_GROUP;
-        this.groupId = groupId;
-        this.entityId = roleId;
-        this.href = "/groups/" + groupId + "?command=updateRole";
         return this;
     }
 
@@ -4011,6 +3804,15 @@ public class CommandWrapperBuilder {
         return this;
     }
 
+    public CommandWrapperBuilder recalculateLoan(final Long loanId) {
+        this.actionName = ACTION_RECALCULATE;
+        this.entityName = ENTITY_LOAN;
+        this.entityId = loanId;
+        this.loanId = loanId;
+        this.href = "/loans/" + loanId;
+        return this;
+    }
+
     public CommandWrapperBuilder applyLoanWithdrawal(final Long loanId) {
         this.actionName = ACTION_LOAN_WITHDRAWAL;
         this.entityName = ENTITY_LOAN;
@@ -4053,6 +3855,15 @@ public class CommandWrapperBuilder {
         this.loanId = loanId;
         this.entityId = transactionId;
         this.href = "/loans/" + loanId + "/transactions/" + transactionId + "?command=interest-refund";
+        return this;
+    }
+
+    public CommandWrapperBuilder manualFeeRefund(final Long loanId, final Long transactionId) {
+        this.actionName = ACTION_MANUAL_FEE_REFUND_TRANSACTION;
+        this.entityName = ENTITY_LOAN;
+        this.loanId = loanId;
+        this.entityId = transactionId;
+        this.href = "/loans/" + loanId + "/transactions/" + transactionId + "?command=fee-refund";
         return this;
     }
 
