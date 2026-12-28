@@ -286,7 +286,10 @@ class AppUserPermissionDelegationTest {
                 + "\"password\": \"Zx7#vB2!nM5@q\", \"repeatPassword\": \"Zx7#vB2!nM5@q\", \"roles\": [" + roles + "]}";
     }
 
-    /** Approves a pending request to create a user, handing the approved command to the real handler and service. */
+    /**
+     * Approves a pending request to create a user, handing the approved command to the real handler and service. Such a
+     * request is no longer queued, but one queued by an older version can still be pending.
+     */
     private void approveCreate(final String roles) {
         final AppUser maker = user(MAKER_ID, superUser);
         final CommandSource pending = mock(CommandSource.class);

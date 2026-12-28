@@ -19,6 +19,7 @@ Feature: Role permissions
     Then Created user cannot modify the permissions of the super user role
     Then Admin can modify the permissions of the super user role
 
+  @RestoreUserMakerChecker
   Scenario: With maker-checker enabled a role can only be assigned by a user who holds its permissions
     When Admin creates a role named "ROLE_ASSIGNMENT_TARGET_ROLE"
     When Admin grants permission "CREATE_LOAN" to the last created role
@@ -45,5 +46,3 @@ Feature: Role permissions
     Then "limited checker super user" cannot submit a user with the last created role
     Then "checker super user" cannot submit a user with the super user role
     Then "checker super user" can create a user with the last created role
-    Given Maker-checker is disabled for permission "CREATE_USER"
-    Given Global configuration "maker-checker" is disabled

@@ -22,6 +22,7 @@ import static org.apache.fineract.client.feign.util.FeignCalls.fail;
 import static org.apache.fineract.client.feign.util.FeignCalls.ok;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.cucumber.java.After;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import java.util.List;
@@ -31,8 +32,10 @@ import org.apache.fineract.client.feign.FineractFeignClient;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.PostRolesRequest;
 import org.apache.fineract.client.models.PostUsersRequest;
+import org.apache.fineract.client.models.PutPermissionsRequest;
 import org.apache.fineract.client.models.PutRolesRoleIdPermissionsRequest;
 import org.apache.fineract.test.api.FineractClientConfiguration;
+import org.apache.fineract.test.helper.GlobalConfigurationHelper;
 import org.apache.fineract.test.helper.Utils;
 import org.apache.fineract.test.stepdef.AbstractStepDef;
 import org.apache.fineract.test.support.TestContextKey;
@@ -46,6 +49,14 @@ public class RolePermissionsStepDef extends AbstractStepDef {
 
     private final FineractFeignClient fineractClient;
     private final FineractClientConfiguration fineractClientConfiguration;
+    private final GlobalConfigurationHelper globalConfigurationHelper;
+
+    // restore the defaults even when a scenario fails mid-way, so that maker-checker cannot leak
+    @After("@RestoreUserMakerChecker")
+    public void restoreUserMakerChecker() {
+        ok(() -> fineractClient.permissions().updatePermissions(new PutPermissionsRequest().putPermissionsItem("CREATE_USER", false)));
+        globalConfigurationHelper.disableGlobalConfiguration("maker-checker", 0L);
+    }
 
     @When("Admin creates a role named {string}")
     public void createRole(final String name) {
