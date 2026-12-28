@@ -32,6 +32,9 @@ import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanDisbursementDetails;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -51,10 +54,12 @@ class LoanTranchePrincipalValidationTest {
     @InjectMocks
     private LoanTransactionValidatorImpl transactionValidator;
 
-    @Test
-    void aNegativeTrancheCannotOffsetATrancheAboveTheApprovedAmount() {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(longs = 1000)
+    void aNegativeTrancheIsRejectedWithAndWithoutATotalAmount(final Long total) {
         final PlatformApiDataValidationException failure = assertThrows(PlatformApiDataValidationException.class,
-                () -> validateTranches("5000", "-4000"));
+                () -> validateTranches("5000", "-4000", total == null ? null : BigDecimal.valueOf(total)));
 
         assertEquals(List.of("validation.msg.loan.disbursementData.not.zero.or.greater"),
                 failure.getErrors().stream().map(ApiParameterError::getUserMessageGlobalisationCode).toList());
@@ -62,7 +67,7 @@ class LoanTranchePrincipalValidationTest {
 
     @Test
     void tranchesWithinTheApprovedAmountAreAccepted() {
-        assertDoesNotThrow(() -> validateTranches("600", "400"));
+        assertDoesNotThrow(() -> validateTranches("600", "400", APPROVED));
     }
 
     @Test
@@ -77,10 +82,10 @@ class LoanTranchePrincipalValidationTest {
                 failure.getErrors().stream().map(ApiParameterError::getUserMessageGlobalisationCode).toList());
     }
 
-    private void validateTranches(final String first, final String second) {
+    private void validateTranches(final String first, final String second, final BigDecimal total) {
         final String json = "{\"locale\": \"en\", \"dateFormat\": \"yyyy-MM-dd\", \"disbursementData\": ["
                 + "{\"expectedDisbursementDate\": \"2026-01-01\", \"principal\": " + first + "}, "
                 + "{\"expectedDisbursementDate\": \"2026-02-01\", \"principal\": " + second + "}]}";
-        applicationValidator.validateLoanMultiDisbursementDate(fromJsonHelper.parse(json), LocalDate.of(2026, 1, 1), APPROVED, null);
+        applicationValidator.validateLoanMultiDisbursementDate(fromJsonHelper.parse(json), LocalDate.of(2026, 1, 1), total, null);
     }
 }

@@ -272,7 +272,6 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
             final List<LoanDisbursementDetails> undisbursedTranches = loan.getDisbursementDetails().stream()
                     .filter(tranche -> tranche.actualDisbursementDate() == null).toList();
             Money disburseAmount = loanDisbursementService.adjustDisburseAmount(loan, command, actualDisbursementDate);
-            validateCashierBalance(currentUser, loan, paymentDetail, disburseAmount);
             final List<LoanDisbursementDetails> disbursedTranches = undisbursedTranches.stream()
                     .filter(tranche -> tranche.actualDisbursementDate() != null).toList();
             final boolean skipDownPaymentFee = command
@@ -285,10 +284,13 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
             Money amountToDisburse = disburseAmount.copy();
             final ExternalId txnExternalId = externalIdFactory.createFromCommand(command, LoanApiConstants.externalIdParameterName);
 
+            BigDecimal loanOutstanding = null;
             if (loan.isTopup() && loan.getClientId() != null) {
-                final BigDecimal loanOutstanding = loanApplicationValidator.validateTopupLoan(loan, actualDisbursementDate);
-
+                loanOutstanding = loanApplicationValidator.validateTopupLoan(loan, actualDisbursementDate);
                 amountToDisburse = disburseAmount.minus(loanOutstanding);
+            }
+            validateCashierBalance(currentUser, loan, paymentDetail, amountToDisburse);
+            if (loanOutstanding != null) {
                 disburseLoanToLoan(loan, command, loanOutstanding);
             }
 
@@ -873,8 +875,9 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
     }
 
     /**
-     * Checks a cash disbursement against the cash of the cashier on duty. Takes the amount that is really disbursed:
-     * the request may leave it out, and then the whole approved amount or all tranches are disbursed.
+     * Checks a cash disbursement against the cash of the cashier on duty. Takes the amount that is really paid out: the
+     * request may leave it out, and then the whole approved amount or all tranches are disbursed. A top-up pays out
+     * only what is left after the old loan is closed.
      */
     private void validateCashierBalance(final AppUser currentUser, final Loan loan, final PaymentDetail paymentDetail,
             final Money disburseAmount) {

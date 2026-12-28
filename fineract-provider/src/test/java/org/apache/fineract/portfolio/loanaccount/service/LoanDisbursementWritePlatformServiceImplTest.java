@@ -101,6 +101,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanSummary;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
+import org.apache.fineract.portfolio.loanaccount.serialization.LoanApplicationValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanDownPaymentTransactionValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanTransactionValidator;
@@ -221,6 +222,8 @@ public class LoanDisbursementWritePlatformServiceImplTest {
 
     @Mock
     private CashierTransactionDataValidator cashierTransactionDataValidator;
+    @Mock
+    private LoanApplicationValidator loanApplicationValidator;
 
     @InjectMocks
     private LoanDisbursementWritePlatformServiceImpl loanDisbursementWritePlatformService;
@@ -596,6 +599,24 @@ public class LoanDisbursementWritePlatformServiceImplTest {
 
         verify(cashierTransactionDataValidator).validateOnLoanDisbursal(eq(cashierUser), any(),
                 argThat(amount -> amount.compareTo(BigDecimal.valueOf(100)) == 0));
+        verify(loanTransactionRepository, never()).saveAndFlush(any(LoanTransaction.class));
+    }
+
+    @Test
+    @MockitoSettings(strictness = Strictness.LENIENT)
+    public void disburseLoan_ofATopUpInCash_shouldCheckOnlyTheAmountPaidOutAgainstTheCashier() {
+        final DisbursementFixture fixture = setupHappyPathDisbursement(null, null);
+        final AppUser cashierUser = payInCash(fixture);
+        final Loan loan = loanAssembler.assembleFrom(LOAN_ID);
+        when(loan.isTopup()).thenReturn(true);
+        when(loan.getClientId()).thenReturn(1L);
+        when(loanApplicationValidator.validateTopupLoan(eq(loan), any())).thenReturn(BigDecimal.valueOf(80));
+
+        assertThrows(CashierInsufficientAmountException.class,
+                () -> loanDisbursementWritePlatformService.disburseLoan(LOAN_ID, fixture.command, false));
+
+        verify(cashierTransactionDataValidator).validateOnLoanDisbursal(eq(cashierUser), any(),
+                argThat(amount -> amount.compareTo(BigDecimal.valueOf(20)) == 0));
         verify(loanTransactionRepository, never()).saveAndFlush(any(LoanTransaction.class));
     }
 
