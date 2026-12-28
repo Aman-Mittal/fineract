@@ -27,6 +27,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -35,7 +36,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.apache.fineract.commands.domain.CommandSource;
+import org.apache.fineract.commands.domain.CommandSourceRepository;
 import org.apache.fineract.commands.domain.CommandWrapper;
+import org.apache.fineract.commands.service.CommandProcessingService;
+import org.apache.fineract.commands.service.PortfolioCommandSourceWritePlatformServiceImpl;
 import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
@@ -43,6 +48,7 @@ import org.apache.fineract.infrastructure.core.domain.DefaultPlatformPasswordEnc
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
+import org.apache.fineract.infrastructure.jobs.service.SchedulerJobRunnerReadService;
 import org.apache.fineract.infrastructure.security.exception.NoAuthorizationException;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.organisation.office.domain.Office;
@@ -55,6 +61,7 @@ import org.apache.fineract.useradministration.domain.Permission;
 import org.apache.fineract.useradministration.domain.Role;
 import org.apache.fineract.useradministration.domain.RoleRepository;
 import org.apache.fineract.useradministration.domain.UserDomainService;
+import org.apache.fineract.useradministration.handler.CreateUserCommandHandler;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -74,6 +81,8 @@ class AppUserPermissionDelegationTest {
 
     private static final Long CALLER_ID = 10L;
     private static final Long MANAGED_USER_ID = 20L;
+    private static final Long MAKER_ID = 30L;
+    private static final Long COMMAND_ID = 40L;
     private static final String PASSWORD_JSON = "{\"password\": \"Zx7#vB2!nM5@q\", \"repeatPassword\": \"Zx7#vB2!nM5@q\"}";
     private static final PasswordEncoder PASSWORD_ENCODER = PasswordEncoderFactories.createDelegatingPasswordEncoder();
 
@@ -85,6 +94,7 @@ class AppUserPermissionDelegationTest {
     private final Role userCreator = role(4L, new Permission("authorisation", "USER", "CREATE"));
     private final Role loanReader = role(5L, new Permission("loan", "LOAN", "READ"));
     private final Role readAll = role(6L, new Permission("special", "FUNCTIONS_READ", "ALL"));
+    private final Role userChecker = role(7L, new Permission("authorisation", "USER_CHECKER", "CREATE"));
 
     @Mock
     private PlatformSecurityContext context;
@@ -149,6 +159,26 @@ class AppUserPermissionDelegationTest {
         actingAs(userAdmin, readAll);
 
         create("\"5\"");
+
+        verify(userDomainService).create(any(AppUser.class), eq(false));
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = { 1L, 3L })
+    void approvingAUserWithARoleBeyondTheCheckersPermissionsIsRejected(final Long roleId) {
+        actingAs(userChecker);
+
+        final NoAuthorizationException exception = assertThrows(NoAuthorizationException.class, () -> approveCreate("\"" + roleId + "\""));
+
+        assertEquals("User has no authority to assign role: Role " + roleId, exception.getMessage());
+        verify(userDomainService, never()).create(any(), any());
+    }
+
+    @Test
+    void approvingAUserWithARoleTheCheckerCoversIsAllowed() {
+        actingAs(userChecker, loanOfficer);
+
+        approveCreate("\"3\"");
 
         verify(userDomainService).create(any(AppUser.class), eq(false));
     }
@@ -247,9 +277,31 @@ class AppUserPermissionDelegationTest {
     }
 
     private void create(final String roles) {
-        underTest.createUser(command("{\"username\": \"jdoe\", \"firstname\": \"John\", \"lastname\": \"Doe\", "
+        underTest.createUser(command(createJson(roles)));
+    }
+
+    private static String createJson(final String roles) {
+        return "{\"username\": \"jdoe\", \"firstname\": \"John\", \"lastname\": \"Doe\", "
                 + "\"email\": \"jdoe@example.org\", \"officeId\": 1, \"sendPasswordToEmail\": false, "
-                + "\"password\": \"Zx7#vB2!nM5@q\", \"repeatPassword\": \"Zx7#vB2!nM5@q\", \"roles\": [" + roles + "]}"));
+                + "\"password\": \"Zx7#vB2!nM5@q\", \"repeatPassword\": \"Zx7#vB2!nM5@q\", \"roles\": [" + roles + "]}";
+    }
+
+    /** Approves a pending request to create a user, handing the approved command to the real handler and service. */
+    private void approveCreate(final String roles) {
+        final AppUser maker = user(MAKER_ID, superUser);
+        final CommandSource pending = mock(CommandSource.class);
+        when(pending.isAwaitingApproval()).thenReturn(true);
+        when(pending.getPermissionCode()).thenReturn("CREATE_USER");
+        when(pending.getMaker()).thenReturn(maker);
+        when(pending.getCommandAsJson()).thenReturn(createJson(roles));
+        final CommandSourceRepository commandSourceRepository = mock(CommandSourceRepository.class);
+        when(commandSourceRepository.findById(COMMAND_ID)).thenReturn(Optional.of(pending));
+        final CommandProcessingService commandProcessingService = mock(CommandProcessingService.class);
+        when(commandProcessingService.executeCommand(any(), any(), eq(true)))
+                .thenAnswer(invocation -> new CreateUserCommandHandler(underTest).processCommand(invocation.getArgument(1)));
+
+        new PortfolioCommandSourceWritePlatformServiceImpl(context, commandSourceRepository, fromJsonHelper, commandProcessingService,
+                mock(SchedulerJobRunnerReadService.class), configurationDomainService, List.of()).approveEntry(COMMAND_ID);
     }
 
     private void actingAs(final Role... roles) {
