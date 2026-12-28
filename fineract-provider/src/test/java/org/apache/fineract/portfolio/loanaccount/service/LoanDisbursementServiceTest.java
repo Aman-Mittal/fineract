@@ -119,7 +119,8 @@ public class LoanDisbursementServiceTest {
         final Loan loan = mock(Loan.class, RETURNS_DEEP_STUBS);
         final LoanDisbursementDetails first = new LoanDisbursementDetails(JAN_1, null, BigDecimal.valueOf(5000), null, false);
         final LoanDisbursementDetails second = new LoanDisbursementDetails(JAN_2, null, BigDecimal.valueOf(300), null, false);
-        when(loan.getLoanRepaymentScheduleDetail().getPrincipal()).thenReturn(Money.of(currency, BigDecimal.valueOf(1000)));
+        final Money approved = Money.of(currency, BigDecimal.valueOf(1000));
+        when(loan.getLoanRepaymentScheduleDetail().getPrincipal()).thenReturn(approved);
         when(loan.fetchUndisbursedDetail()).thenReturn(List.of(first, second));
         when(loan.getDisbursementDetails()).thenReturn(List.of(first, second));
         final LoanDisbursalException refused = new LoanDisbursalException("exceeding", "exceeding");

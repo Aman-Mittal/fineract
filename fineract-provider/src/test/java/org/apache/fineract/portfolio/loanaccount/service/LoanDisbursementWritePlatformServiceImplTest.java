@@ -607,7 +607,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
     public void disburseLoan_ofATopUpInCash_shouldCheckOnlyTheAmountPaidOutAgainstTheCashier() {
         final DisbursementFixture fixture = setupHappyPathDisbursement(null, null);
         final AppUser cashierUser = payInCash(fixture);
-        final Loan loan = loanAssembler.assembleFrom(LOAN_ID);
+        final Loan loan = loanAssembler.assembleFromInUserScope(LOAN_ID);
         when(loan.isTopup()).thenReturn(true);
         when(loan.getClientId()).thenReturn(1L);
         when(loanApplicationValidator.validateTopupLoan(eq(loan), any())).thenReturn(BigDecimal.valueOf(80));
