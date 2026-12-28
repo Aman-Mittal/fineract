@@ -1806,7 +1806,8 @@ public final class LoanApplicationValidator {
                     BigDecimal principal = this.fromApiJsonHelper
                             .extractBigDecimalNamed(LoanApiConstants.disbursementPrincipalParameterName, jsonObject, locale);
                     baseDataValidator.reset().parameter(LoanApiConstants.disbursementDataParameterName)
-                            .parameterAtIndexArray(LoanApiConstants.disbursementPrincipalParameterName, i).value(principal).notBlank();
+                            .parameterAtIndexArray(LoanApiConstants.disbursementPrincipalParameterName, i).value(principal).notBlank()
+                            .zeroOrPositiveAmount();
                     if (principal != null) {
                         tatalDisbursement = tatalDisbursement.add(principal);
                     }
