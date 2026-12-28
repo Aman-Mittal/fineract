@@ -1,0 +1,287 @@
+/**
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements. See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership. The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License. You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+package org.apache.fineract.useradministration.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.apache.fineract.commands.domain.CommandWrapper;
+import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
+import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
+import org.apache.fineract.infrastructure.core.api.JsonCommand;
+import org.apache.fineract.infrastructure.core.domain.DefaultPlatformPasswordEncoder;
+import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
+import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
+import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
+import org.apache.fineract.infrastructure.security.exception.NoAuthorizationException;
+import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
+import org.apache.fineract.organisation.office.domain.Office;
+import org.apache.fineract.organisation.office.domain.OfficeRepositoryWrapper;
+import org.apache.fineract.organisation.staff.domain.StaffRepository;
+import org.apache.fineract.useradministration.domain.AppUser;
+import org.apache.fineract.useradministration.domain.AppUserPreviousPasswordRepository;
+import org.apache.fineract.useradministration.domain.AppUserRepository;
+import org.apache.fineract.useradministration.domain.Permission;
+import org.apache.fineract.useradministration.domain.Role;
+import org.apache.fineract.useradministration.domain.RoleRepository;
+import org.apache.fineract.useradministration.domain.UserDomainService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
+
+/** Uses real users, roles and permissions, so the checks run against the real permission evaluation. */
+@ExtendWith(MockitoExtension.class)
+class AppUserPermissionDelegationTest {
+
+    private static final Long CALLER_ID = 10L;
+    private static final Long MANAGED_USER_ID = 20L;
+    private static final String PASSWORD_JSON = "{\"password\": \"Zx7#vB2!nM5@q\", \"repeatPassword\": \"Zx7#vB2!nM5@q\"}";
+    private static final PasswordEncoder PASSWORD_ENCODER = PasswordEncoderFactories.createDelegatingPasswordEncoder();
+
+    private final FromJsonHelper fromJsonHelper = new FromJsonHelper();
+    private final Role superUser = role(1L, new Permission("special", "FUNCTIONS", "ALL"));
+    private final Role userAdmin = role(2L, new Permission("authorisation", "USER", "CREATE"),
+            new Permission("authorisation", "USER", "UPDATE"));
+    private final Role loanOfficer = role(3L, new Permission("loan", "LOAN", "CREATE"));
+    private final Role userCreator = role(4L, new Permission("authorisation", "USER", "CREATE"));
+    private final Role loanReader = role(5L, new Permission("loan", "LOAN", "READ"));
+    private final Role readAll = role(6L, new Permission("special", "FUNCTIONS_READ", "ALL"));
+
+    @Mock
+    private PlatformSecurityContext context;
+    @Mock
+    private UserDomainService userDomainService;
+    @Mock
+    private AppUserRepository appUserRepository;
+    @Mock
+    private OfficeRepositoryWrapper officeRepositoryWrapper;
+    @Mock
+    private RoleRepository roleRepository;
+    @Mock
+    private UserDataValidator userDataValidator;
+    @Mock
+    private AppUserPreviousPasswordRepository appUserPreviousPasswordRepository;
+    @Mock
+    private StaffRepository staffRepository;
+    @Mock
+    private ConfigurationDomainService configurationDomainService;
+
+    private AppUserWritePlatformServiceJpaRepositoryImpl underTest;
+
+    @BeforeEach
+    void setUp() {
+        ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "default", "Default", "UTC", null));
+        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, LocalDate.of(2026, 12, 28))));
+        underTest = new AppUserWritePlatformServiceJpaRepositoryImpl(context, userDomainService,
+                new DefaultPlatformPasswordEncoder(PASSWORD_ENCODER), appUserRepository, officeRepositoryWrapper, roleRepository,
+                userDataValidator, appUserPreviousPasswordRepository, staffRepository, configurationDomainService);
+        lenient().when(officeRepositoryWrapper.findOneWithNotFoundDetection(1L)).thenReturn(mock(Office.class));
+        for (final Role role : List.of(superUser, userAdmin, loanOfficer, userCreator, loanReader, readAll)) {
+            lenient().when(roleRepository.findById(role.getId())).thenReturn(Optional.of(role));
+        }
+    }
+
+    @AfterEach
+    void tearDown() {
+        ThreadLocalContextUtil.reset();
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = { 1L, 3L, 5L, 6L })
+    void createWithARoleBeyondTheCallersPermissionsIsRejected(final Long roleId) {
+        actingAs(userAdmin);
+
+        assertThrows(NoAuthorizationException.class, () -> create("\"4\", \"" + roleId + "\""));
+
+        verify(userDomainService, never()).create(any(), any());
+    }
+
+    @Test
+    void createWithARoleTheCallerCoversIsAllowed() {
+        actingAs(userAdmin);
+
+        create("\"4\"");
+
+        verify(userDomainService).create(any(AppUser.class), eq(false));
+    }
+
+    @Test
+    void createWithAReadRoleIsAllowedForAHolderOfAllFunctionsRead() {
+        actingAs(userAdmin, readAll);
+
+        create("\"5\"");
+
+        verify(userDomainService).create(any(AppUser.class), eq(false));
+    }
+
+    @Test
+    void superUserCanCreateASuperUser() {
+        actingAs(superUser);
+
+        create("\"1\"");
+
+        verify(userDomainService).create(any(AppUser.class), eq(false));
+    }
+
+    @Test
+    void addingARoleBeyondTheCallersPermissionsIsRejected() {
+        actingAs(userAdmin);
+        final AppUser managed = managedUser(userCreator);
+
+        assertRejectedUpdate("{\"roles\": [\"4\", \"1\"]}");
+
+        assertEquals(Set.of(userCreator), managed.getRoles());
+    }
+
+    @Test
+    void aRoleTheUserAlreadyHoldsCanBeKept() {
+        actingAs(userAdmin);
+        final AppUser managed = managedUser(loanOfficer);
+
+        underTest.updateUser(MANAGED_USER_ID, command("{\"roles\": [\"3\", \"4\"]}"));
+
+        assertEquals(Set.of(loanOfficer, userCreator), managed.getRoles());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"firstname\": \"Jane\"}", "{\"roles\": [\"4\"]}", PASSWORD_JSON })
+    void updateOfASuperUserByAnotherUserIsRejected(final String json) {
+        actingAs(userAdmin);
+        managedUser(superUser);
+
+        assertRejectedUpdate(json);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { PASSWORD_JSON, "{\"email\": \"attacker@example.org\"}", "{\"username\": \"attacker\"}",
+            "{\"email\": \"attacker@example.org\", \"roles\": [\"4\"]}" })
+    void changingTheSignInDetailsOfAUserWithMorePermissionsIsRejected(final String json) {
+        actingAs(userAdmin);
+        managedUser(loanOfficer);
+
+        assertRejectedUpdate(json);
+    }
+
+    @Test
+    void otherDetailsOfAUserWithMorePermissionsCanBeChanged() {
+        actingAs(userAdmin);
+        final AppUser managed = managedUser(loanOfficer);
+
+        underTest.updateUser(MANAGED_USER_ID, command("{\"firstname\": \"Jane\"}"));
+
+        assertEquals("Jane", managed.getFirstname());
+    }
+
+    @Test
+    void passwordChangeOfAUserWithMorePermissionsIsRejected() {
+        actingAs(userAdmin);
+        managedUser(loanOfficer);
+
+        assertThrows(NoAuthorizationException.class, () -> underTest.changeUserPassword(MANAGED_USER_ID, command(PASSWORD_JSON)));
+
+        verify(appUserRepository, never()).saveAndFlush(any(AppUser.class));
+    }
+
+    @Test
+    void passwordChangeOfACoveredUserIsAllowed() {
+        actingAs(userAdmin);
+        final AppUser managed = managedUser(userCreator);
+
+        underTest.changeUserPassword(MANAGED_USER_ID, command(PASSWORD_JSON));
+
+        assertTrue(PASSWORD_ENCODER.matches("Zx7#vB2!nM5@q", managed.getPassword()));
+    }
+
+    @Test
+    void deleteOfASuperUserByAnotherUserIsRejected() {
+        actingAs(userAdmin);
+        managedUser(superUser);
+
+        assertThrows(NoAuthorizationException.class, () -> underTest.deleteUser(MANAGED_USER_ID));
+
+        verify(appUserRepository, never()).save(any(AppUser.class));
+    }
+
+    private void assertRejectedUpdate(final String json) {
+        assertThrows(NoAuthorizationException.class, () -> underTest.updateUser(MANAGED_USER_ID, command(json)));
+        verify(appUserRepository, never()).saveAndFlush(any(AppUser.class));
+    }
+
+    private void create(final String roles) {
+        underTest.createUser(command("{\"username\": \"jdoe\", \"firstname\": \"John\", \"lastname\": \"Doe\", "
+                + "\"email\": \"jdoe@example.org\", \"officeId\": 1, \"sendPasswordToEmail\": false, "
+                + "\"password\": \"Zx7#vB2!nM5@q\", \"repeatPassword\": \"Zx7#vB2!nM5@q\", \"roles\": [" + roles + "]}"));
+    }
+
+    private void actingAs(final Role... roles) {
+        final AppUser caller = user(CALLER_ID, roles);
+        lenient().when(context.authenticatedUser()).thenReturn(caller);
+        lenient().when(context.authenticatedUser(any(CommandWrapper.class))).thenReturn(caller);
+    }
+
+    private AppUser managedUser(final Role... roles) {
+        final AppUser user = user(MANAGED_USER_ID, roles);
+        lenient().when(appUserRepository.findById(MANAGED_USER_ID)).thenReturn(Optional.of(user));
+        return user;
+    }
+
+    private static AppUser user(final Long id, final Role... roles) {
+        final AppUser user = new AppUser(mock(Office.class), new User("user" + id, "{noop}old", List.of()), new HashSet<>(Set.of(roles)),
+                "user" + id + "@example.org", "John", "Doe", null, false, false);
+        ReflectionTestUtils.setField(user, "id", id);
+        return user;
+    }
+
+    private static Role role(final Long id, final Permission... permissions) {
+        final Role role = new Role("Role " + id, "Role " + id);
+        ReflectionTestUtils.setField(role, "id", id);
+        for (final Permission permission : permissions) {
+            role.updatePermission(permission, true);
+        }
+        return role;
+    }
+
+    private JsonCommand command(final String json) {
+        return JsonCommand.from(json, fromJsonHelper.parse(json), fromJsonHelper, null, MANAGED_USER_ID, null, null, null, null, null, null,
+                null, null, null, null, null, null);
+    }
+}
